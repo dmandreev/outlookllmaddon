@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui" onLoad="Ribbon_Load">
+  <ribbon>
+    <tabs>
+      <tab id="tabMailSage" label="MailSage">
+        <group id="grpAccount" label="Аккаунт">
+          <dropDown id="ddActiveAccount"
+                    label="Активный аккаунт"
+                    getItemCount="GetItemCount"
+                    getItemLabel="GetItemLabel"
+                    getItemID="GetItemID"
+                    getSelectedItemID="GetSelectedItemID"
+                    onAction="OnAccountSelected"
+                    sizeString="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                    supertip="Выберите Outlook-аккаунт, который будет обслуживаться аддоном."/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>

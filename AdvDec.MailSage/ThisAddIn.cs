@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Windows.Forms;
+using AdvDec.MailSage.Ribbon;
 using AdvDec.MailSage.Services;
 using Microsoft.Office.Interop.Outlook;
 
@@ -14,6 +15,7 @@ namespace AdvDec.MailSage
         private AccountMonitor _accountMonitor;
         private AiProxyService _aiProxy;
         private AddInController _controller;
+        private MailSageRibbon _ribbon;
 
         private void ThisAddIn_Startup(object sender, System.EventArgs e)
         {
@@ -26,12 +28,15 @@ namespace AdvDec.MailSage
                 _aiProxy = new AiProxyService(hostPath);
                 _controller = new AddInController(_outlookService, _accountMonitor, _aiProxy);
 
-                // TODO: Wire to Ribbon account selector
-                // For now, select the first account if available
-                var firstAccount = _outlookService.GetAccounts().FirstOrDefault();
-                if (firstAccount != null)
+                // Load saved account from registry or fallback to first available
+                var savedAccount = RegistryService.GetSelectedAccount();
+                var accounts = _outlookService.GetAccounts().ToList();
+                var accountToSelect = accounts.FirstOrDefault(a => a.SmtpAddress == savedAccount)?.SmtpAddress
+                                      ?? accounts.FirstOrDefault()?.SmtpAddress;
+
+                if (!string.IsNullOrEmpty(accountToSelect))
                 {
-                    _controller.SelectAccount(firstAccount.SmtpAddress);
+                    _controller.SelectAccount(accountToSelect);
                 }
 
                 System.Diagnostics.Debug.WriteLine("MailSage add-in initialized.");
@@ -53,6 +58,17 @@ namespace AdvDec.MailSage
         {
             var addInDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             return Path.Combine(addInDir, @"..\..\AdvDec.MailSage.AI.Host\bin\x64\Debug\net8.0\AdvDec.MailSage.AI.Host.exe");
+        }
+
+        protected override object RequestService(Guid serviceGuid)
+        {
+            if (serviceGuid == typeof(Microsoft.Office.Core.IRibbonExtensibility).GUID)
+            {
+                _ribbon ??= new MailSageRibbon(_outlookService, smtp => _controller?.SelectAccount(smtp));
+                return _ribbon;
+            }
+
+            return base.RequestService(serviceGuid);
         }
 
         #region VSTO generated code

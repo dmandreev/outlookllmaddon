@@ -228,6 +228,13 @@
     <Compile Include="Services\AddInController.cs">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Services\RegistryService.cs">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Ribbon\MailSageRibbon.cs">
+      <SubType>Code</SubType>
+    </Compile>
+    <EmbeddedResource Include="Ribbon\MailSageRibbon.xml" />
     <Compile Include="ThisAddIn.cs">
       <SubType>Code</SubType>
     </Compile>
