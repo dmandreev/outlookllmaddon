@@ -266,6 +266,10 @@
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- Include additional build rules for an Office application add-in. -->
   <Import Project="$(VSToolsPath)\OfficeTools\Microsoft.VisualStudio.Tools.Office.targets" Condition="'$(VSToolsPath)' != ''" />
+  <Target Name="BuildAiHost" BeforeTargets="BeforeBuild">
+    <MSBuild Projects="..\AdvDec.MailSage.AI.Host\AdvDec.MailSage.AI.Host.csproj" Targets="Restore;Build" Properties="Configuration=$(Configuration);Platform=AnyCPU" />
+  </Target>
+
   <!-- This section defines VSTO properties that describe the host-changeable project properties. -->
   <ProjectExtensions>
     <VisualStudio>
