@@ -54,6 +54,27 @@ public class OutlookService
             return false;
         }
     }
+
+    public MailItem GetSelectedMailItem()
+    {
+        try
+        {
+            var explorer = _application.ActiveExplorer();
+            if (explorer == null)
+                return null;
+
+            var selection = explorer.Selection;
+            if (selection == null || selection.Count == 0)
+                return null;
+
+            return selection[1] as MailItem;
+        }
+        catch (System.Exception ex)
+        {
+            AddInLogger.Error("OutlookService.GetSelectedMailItem: error getting selection.", ex);
+            return null;
+        }
+    }
 }
 
 public class AccountInfo

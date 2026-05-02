@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using AdvDec.MailSage.Contracts.Dto;
 using AdvDec.MailSage.Contracts.Enums;
@@ -12,6 +13,7 @@ public class AddInController : IDisposable
     private readonly OutlookService _outlookService;
     private readonly AccountMonitor _accountMonitor;
     private readonly IAiEngine _aiEngine;
+    private string _selectedModelId;
 
     public AddInController(OutlookService outlookService, AccountMonitor accountMonitor, IAiEngine aiEngine)
     {
@@ -29,20 +31,61 @@ public class AddInController : IDisposable
         _accountMonitor.SetAccount(smtpAddress);
     }
 
+    public void SelectModel(string modelId)
+    {
+        _selectedModelId = modelId;
+        AddInLogger.Info($"AddInController.SelectModel: {modelId}");
+    }
+
+    public string SelectedModel => _selectedModelId;
+
+    public async Task<IReadOnlyList<ModelInfo>> GetAvailableModelsAsync()
+    {
+        AddInLogger.Info("AddInController.GetAvailableModelsAsync: fetching from AI engine...");
+        try
+        {
+            var models = await _aiEngine.GetAvailableModelsAsync(System.Threading.CancellationToken.None).ConfigureAwait(false);
+            AddInLogger.Info($"AddInController.GetAvailableModelsAsync: received {models.Count} models.");
+            foreach (var model in models)
+            {
+                AddInLogger.Info($"  Model: {model.Id} ({model.Name}, Provider={model.Provider}, Available={model.IsAvailable})");
+            }
+            return models;
+        }
+        catch (System.Exception ex)
+        {
+            AddInLogger.Error("AddInController.GetAvailableModelsAsync: failed.", ex);
+            throw;
+        }
+    }
+
+    public async Task<AnalysisResult> AnalyzeSelectedEmailAsync()
+    {
+        var mailItem = _outlookService.GetSelectedMailItem();
+        if (mailItem == null)
+        {
+            AddInLogger.Warn("AddInController.AnalyzeSelectedEmailAsync: no mail item selected.");
+            return new AnalysisResult { Success = false, ErrorMessage = "No email selected." };
+        }
+
+        return await AnalyzeSelectedEmailAsync(mailItem).ConfigureAwait(false);
+    }
+
     public async Task<AnalysisResult> AnalyzeSelectedEmailAsync(MailItem mailItem)
     {
-        AddInLogger.Info($"AddInController.AnalyzeSelectedEmailAsync: subject='{mailItem.Subject}'");
+        AddInLogger.Info($"AddInController.AnalyzeSelectedEmailAsync: subject='{mailItem.Subject}', model='{_selectedModelId ?? "default"}'");
         try
         {
             var dto = ExtractEmailDto(mailItem);
             var request = new AnalysisRequest
             {
                 Email = dto,
-                Type = AnalysisType.Summary
+                Type = AnalysisType.Summary,
+                PreferredModel = _selectedModelId
             };
 
             var result = await _aiEngine.AnalyzeAsync(request, System.Threading.CancellationToken.None).ConfigureAwait(false);
-            AddInLogger.Info("AddInController.AnalyzeSelectedEmailAsync: analysis completed.");
+            AddInLogger.Info($"AddInController.AnalyzeSelectedEmailAsync: analysis completed. Success={result.Success}, Duration={result.Duration.TotalMilliseconds}ms");
             return result;
         }
         catch (System.Exception ex)
@@ -83,7 +126,7 @@ public class AddInController : IDisposable
             dto.Attachments.Add(new AttachmentInfo
             {
                 FileName = attachment.FileName,
-                Size = 0, // Size property is not directly available on Attachment
+                Size = 0,
                 ContentType = attachment.Type.ToString()
             });
         }

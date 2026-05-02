@@ -32,7 +32,11 @@ namespace AdvDec.MailSage
                 _controller = new AddInController(_outlookService, _accountMonitor, _aiProxy);
 
                 // Initialize Ribbon after services are ready
-                _ribbon?.Initialize(_outlookService, smtp => _controller?.SelectAccount(smtp));
+                _ribbon?.Initialize(
+                    _outlookService,
+                    smtp => _controller?.SelectAccount(smtp),
+                    modelId => _controller?.SelectModel(modelId),
+                    () => _controller?.AnalyzeSelectedEmailAsync());
                 HookExplorerEvents();
 
                 // Load saved account from registry or fallback to first available
@@ -48,20 +52,21 @@ namespace AdvDec.MailSage
                     _controller.SelectAccount(accountToSelect);
                 }
 
-#if DEBUG
-                // Start host eagerly so the console window appears immediately during development
+                // Fetch available AI models and start host eagerly
                 _ = Task.Run(async () =>
                 {
                     try
                     {
-                        await _aiProxy.HealthCheckAsync(System.Threading.CancellationToken.None);
+                        AddInLogger.Info("ThisAddIn_Startup: eagerly fetching available models...");
+                        var models = await _aiProxy.GetAvailableModelsAsync(System.Threading.CancellationToken.None).ConfigureAwait(false);
+                        AddInLogger.Info($"ThisAddIn_Startup: received {models.Count} models from host.");
+                        _ribbon?.SetAvailableModels(models);
                     }
                     catch (System.Exception ex)
                     {
-                        AddInLogger.Error("ThisAddIn_Startup: eager health check failed.", ex);
+                        AddInLogger.Error("ThisAddIn_Startup: eager model fetch failed.", ex);
                     }
                 });
-#endif
 
                 AddInLogger.Info("ThisAddIn_Startup: MailSage add-in initialized successfully.");
             }

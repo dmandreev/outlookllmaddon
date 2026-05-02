@@ -36,4 +36,6 @@ public class ModelRouter : ILanguageModel
     }
 
     public IReadOnlyList<string> GetAvailableModelIds() => _providers.Keys.ToList();
+
+    public IReadOnlyCollection<ILanguageModel> GetAllModels() => _providers.Values.ToList();
 }

@@ -18,7 +18,7 @@ public class OpenRouterProvider : ILanguageModel
     public OpenRouterProvider(string modelId, string apiKey, HttpClient? httpClient = null)
     {
         ModelId = modelId ?? throw new ArgumentNullException(nameof(modelId));
-        _apiKey = apiKey ?? throw new ArgumentNullException(nameof(apiKey));
+        _apiKey = apiKey ?? string.Empty;
         _httpClient = httpClient ?? new HttpClient
         {
             BaseAddress = new Uri("https://openrouter.ai/api/")

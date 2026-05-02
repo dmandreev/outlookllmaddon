@@ -10,9 +10,29 @@
                     getItemLabel="GetItemLabel"
                     getItemID="GetItemID"
                     getSelectedItemID="GetSelectedItemID"
-                    onAction="OnAccountSelected"
+                    onAction="OnItemSelected"
                     sizeString="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
                     supertip="Выберите Outlook-аккаунт, который будет обслуживаться аддоном."/>
+        </group>
+        <group id="grpModel" label="Модель">
+          <dropDown id="ddProvider"
+                    label="Провайдер"
+                    getItemCount="GetItemCount"
+                    getItemLabel="GetItemLabel"
+                    getItemID="GetItemID"
+                    getSelectedItemID="GetSelectedItemID"
+                    onAction="OnItemSelected"
+                    sizeString="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                    supertip="Выберите провайдер AI-модели."/>
+          <dropDown id="ddModel"
+                    label="Модель"
+                    getItemCount="GetItemCount"
+                    getItemLabel="GetItemLabel"
+                    getItemID="GetItemID"
+                    getSelectedItemID="GetSelectedItemID"
+                    onAction="OnItemSelected"
+                    sizeString="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                    supertip="Выберите конкретную модель для анализа."/>
         </group>
         <group id="grpActions" label="Действия">
           <button id="btnReply"

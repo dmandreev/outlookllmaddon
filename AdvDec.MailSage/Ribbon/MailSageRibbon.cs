@@ -4,7 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows.Forms;
+using AdvDec.MailSage.Contracts.Dto;
 using AdvDec.MailSage.Services;
 using Microsoft.Office.Core;
 
@@ -14,9 +16,16 @@ namespace AdvDec.MailSage.Ribbon;
 public class MailSageRibbon : IRibbonExtensibility
 {
     private IRibbonUI _ribbon;
-    private List<AccountInfo> _accounts = new();
     private OutlookService _outlookService;
     private Action<string> _onAccountSelected;
+    private Action<string> _onModelSelected;
+    private Func<Task<AnalysisResult>> _onAnalyze;
+
+    private List<AccountInfo> _accounts = new();
+    private List<ModelInfo> _models = new();
+    private List<string> _providers = new();
+    private string _selectedProvider = string.Empty;
+    private string _selectedModel = string.Empty;
 
     private static string LoadRibbonXml()
     {
@@ -40,11 +49,35 @@ public class MailSageRibbon : IRibbonExtensibility
         }
     }
 
-    public void Initialize(OutlookService outlookService, Action<string> onAccountSelected)
+    public void Initialize(
+        OutlookService outlookService,
+        Action<string> onAccountSelected,
+        Action<string> onModelSelected,
+        Func<Task<AnalysisResult>> onAnalyze)
     {
         _outlookService = outlookService ?? throw new ArgumentNullException(nameof(outlookService));
         _onAccountSelected = onAccountSelected ?? throw new ArgumentNullException(nameof(onAccountSelected));
+        _onModelSelected = onModelSelected ?? throw new ArgumentNullException(nameof(onModelSelected));
+        _onAnalyze = onAnalyze ?? throw new ArgumentNullException(nameof(onAnalyze));
         RefreshAccounts();
+    }
+
+    public void SetAvailableModels(IReadOnlyList<ModelInfo> models)
+    {
+        AddInLogger.Info($"MailSageRibbon.SetAvailableModels: received {models.Count} models");
+        _models = models.ToList();
+        _providers = _models.Select(m => m.Provider).Distinct().ToList();
+
+        var savedProvider = RegistryService.GetSelectedProvider();
+        var savedModel = RegistryService.GetSelectedModel();
+
+        _selectedProvider = _providers.Contains(savedProvider) ? savedProvider : _providers.FirstOrDefault() ?? string.Empty;
+        UpdateSelectedModelFromProvider(savedModel);
+
+        AddInLogger.Info($"MailSageRibbon.SetAvailableModels: selectedProvider='{_selectedProvider}', selectedModel='{_selectedModel}'");
+
+        _ribbon?.InvalidateControl("ddProvider");
+        _ribbon?.InvalidateControl("ddModel");
     }
 
     public string GetCustomUI(string ribbonID)
@@ -85,44 +118,77 @@ public class MailSageRibbon : IRibbonExtensibility
 
     public int GetItemCount(IRibbonControl control)
     {
-        return _accounts.Count;
+        return control.Id switch
+        {
+            "ddActiveAccount" => _accounts.Count,
+            "ddProvider" => _providers.Count,
+            "ddModel" => GetModelsForSelectedProvider().Count,
+            _ => 0
+        };
     }
 
     public string GetItemLabel(IRibbonControl control, int index)
     {
-        if (index < 0 || index >= _accounts.Count)
-            return string.Empty;
-
-        var account = _accounts[index];
-        return string.IsNullOrEmpty(account.DisplayName)
-            ? account.SmtpAddress
-            : $"{account.DisplayName} ({account.SmtpAddress})";
+        return control.Id switch
+        {
+            "ddActiveAccount" => GetAccountLabel(index),
+            "ddProvider" => GetProviderLabel(index),
+            "ddModel" => GetModelLabel(index),
+            _ => string.Empty
+        };
     }
 
     public string GetItemID(IRibbonControl control, int index)
     {
-        if (index < 0 || index >= _accounts.Count)
-            return string.Empty;
-
-        return _accounts[index].SmtpAddress;
+        return control.Id switch
+        {
+            "ddActiveAccount" => GetAccountId(index),
+            "ddProvider" => GetProviderId(index),
+            "ddModel" => GetModelId(index),
+            _ => string.Empty
+        };
     }
 
     public string GetSelectedItemID(IRibbonControl control)
     {
-        var saved = RegistryService.GetSelectedAccount();
-        if (!string.IsNullOrEmpty(saved) && _accounts.Any(a => a.SmtpAddress == saved))
-            return saved;
-
-        return _accounts.FirstOrDefault()?.SmtpAddress ?? string.Empty;
+        return control.Id switch
+        {
+            "ddActiveAccount" => GetSelectedAccountId(),
+            "ddProvider" => _selectedProvider,
+            "ddModel" => _selectedModel,
+            _ => string.Empty
+        };
     }
 
-    public void OnAccountSelected(IRibbonControl control, string selectedId, int selectedIndex)
+    public void OnItemSelected(IRibbonControl control, string selectedId, int selectedIndex)
     {
-        AddInLogger.Info($"OnAccountSelected: {selectedId}");
-        if (!string.IsNullOrEmpty(selectedId))
+        AddInLogger.Info($"OnItemSelected: control='{control.Id}', selectedId='{selectedId}', selectedIndex={selectedIndex}");
+        switch (control.Id)
         {
-            RegistryService.SetSelectedAccount(selectedId);
-            _onAccountSelected?.Invoke(selectedId);
+            case "ddActiveAccount":
+                if (!string.IsNullOrEmpty(selectedId))
+                {
+                    RegistryService.SetSelectedAccount(selectedId);
+                    _onAccountSelected?.Invoke(selectedId);
+                }
+                break;
+            case "ddProvider":
+                if (!string.IsNullOrEmpty(selectedId) && _selectedProvider != selectedId)
+                {
+                    _selectedProvider = selectedId;
+                    RegistryService.SetSelectedProvider(selectedId);
+                    UpdateSelectedModelFromProvider(null);
+                    _ribbon?.InvalidateControl("ddModel");
+                }
+                break;
+            case "ddModel":
+                if (!string.IsNullOrEmpty(selectedId))
+                {
+                    _selectedModel = selectedId;
+                    RegistryService.SetSelectedModel(selectedId);
+                    _onModelSelected?.Invoke(selectedId);
+                }
+                break;
         }
     }
 
@@ -135,10 +201,108 @@ public class MailSageRibbon : IRibbonExtensibility
         return _outlookService?.IsMailItemSelected() ?? false;
     }
 
-    public void OnReplyClicked(IRibbonControl control)
+    public async void OnReplyClicked(IRibbonControl control)
     {
-        AddInLogger.Info("OnReplyClicked");
-        MessageBox.Show("hello", "MailSage", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        AddInLogger.Info("OnReplyClicked: initiating analysis...");
+        try
+        {
+            var result = await _onAnalyze().ConfigureAwait(false);
+            var message = result.Success
+                ? result.OutputText
+                : $"Analysis failed: {result.ErrorMessage}";
+            MessageBox.Show(message, "MailSage", MessageBoxButtons.OK,
+                result.Success ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+        }
+        catch (Exception ex)
+        {
+            AddInLogger.Error("OnReplyClicked: exception during analysis.", ex);
+            MessageBox.Show($"Analysis error: {ex.Message}", "MailSage", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    #endregion
+
+    #region Helpers
+
+    private string GetAccountLabel(int index)
+    {
+        if (index < 0 || index >= _accounts.Count)
+            return string.Empty;
+        var account = _accounts[index];
+        return string.IsNullOrEmpty(account.DisplayName)
+            ? account.SmtpAddress
+            : $"{account.DisplayName} ({account.SmtpAddress})";
+    }
+
+    private string GetAccountId(int index)
+    {
+        if (index < 0 || index >= _accounts.Count)
+            return string.Empty;
+        return _accounts[index].SmtpAddress;
+    }
+
+    private string GetSelectedAccountId()
+    {
+        var saved = RegistryService.GetSelectedAccount();
+        if (!string.IsNullOrEmpty(saved) && _accounts.Any(a => a.SmtpAddress == saved))
+            return saved;
+        return _accounts.FirstOrDefault()?.SmtpAddress ?? string.Empty;
+    }
+
+    private string GetProviderLabel(int index)
+    {
+        if (index < 0 || index >= _providers.Count)
+            return string.Empty;
+        return _providers[index];
+    }
+
+    private string GetProviderId(int index)
+    {
+        if (index < 0 || index >= _providers.Count)
+            return string.Empty;
+        return _providers[index];
+    }
+
+    private List<ModelInfo> GetModelsForSelectedProvider()
+    {
+        if (string.IsNullOrEmpty(_selectedProvider))
+            return new List<ModelInfo>();
+        return _models.Where(m => m.Provider == _selectedProvider).ToList();
+    }
+
+    private string GetModelLabel(int index)
+    {
+        var models = GetModelsForSelectedProvider();
+        if (index < 0 || index >= models.Count)
+            return string.Empty;
+        var model = models[index];
+        return model.IsAvailable ? model.Name : $"{model.Name} (unavailable)";
+    }
+
+    private string GetModelId(int index)
+    {
+        var models = GetModelsForSelectedProvider();
+        if (index < 0 || index >= models.Count)
+            return string.Empty;
+        return models[index].Id;
+    }
+
+    private void UpdateSelectedModelFromProvider(string preferredModelId)
+    {
+        var models = GetModelsForSelectedProvider();
+        if (!string.IsNullOrEmpty(preferredModelId) && models.Any(m => m.Id == preferredModelId))
+        {
+            _selectedModel = preferredModelId;
+        }
+        else
+        {
+            var firstAvailable = models.FirstOrDefault(m => m.IsAvailable);
+            _selectedModel = firstAvailable?.Id ?? models.FirstOrDefault()?.Id ?? string.Empty;
+        }
+        if (!string.IsNullOrEmpty(_selectedModel))
+        {
+            RegistryService.SetSelectedModel(_selectedModel);
+        }
     }
 
     #endregion
