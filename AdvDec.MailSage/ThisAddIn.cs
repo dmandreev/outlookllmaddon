@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using AdvDec.MailSage.Ribbon;
 using AdvDec.MailSage.Services;
@@ -47,6 +48,21 @@ namespace AdvDec.MailSage
                     _controller.SelectAccount(accountToSelect);
                 }
 
+#if DEBUG
+                // Start host eagerly so the console window appears immediately during development
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await _aiProxy.HealthCheckAsync(System.Threading.CancellationToken.None);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        AddInLogger.Error("ThisAddIn_Startup: eager health check failed.", ex);
+                    }
+                });
+#endif
+
                 AddInLogger.Info("ThisAddIn_Startup: MailSage add-in initialized successfully.");
             }
             catch (System.Exception ex)
@@ -68,8 +84,58 @@ namespace AdvDec.MailSage
 
         private static string ResolveHostPath()
         {
-            var addInDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-            return Path.Combine(addInDir, @"..\..\AdvDec.MailSage.AI.Host\bin\x64\Debug\net8.0\AdvDec.MailSage.AI.Host.exe");
+            var assembly = Assembly.GetExecutingAssembly();
+            string addInDir;
+
+            // Location points to shadow copy in VSTO; CodeBase points to the original file.
+            if (!string.IsNullOrEmpty(assembly.Location) &&
+                assembly.Location.Contains(@"\assembly\dl"))
+            {
+                addInDir = Path.GetDirectoryName(new Uri(assembly.CodeBase).LocalPath);
+            }
+            else
+            {
+                addInDir = Path.GetDirectoryName(assembly.Location);
+            }
+
+            // Walk up from the add-in directory to find the solution root
+            // (the folder that contains the AI.Host project).
+            var searchDir = new DirectoryInfo(addInDir);
+            DirectoryInfo solutionRoot = null;
+            while (searchDir != null)
+            {
+                var hostProjectDir = Path.Combine(searchDir.FullName, "AdvDec.MailSage.AI.Host");
+                if (Directory.Exists(hostProjectDir))
+                {
+                    solutionRoot = searchDir;
+                    break;
+                }
+                searchDir = searchDir.Parent;
+            }
+
+            if (solutionRoot == null)
+            {
+                throw new FileNotFoundException(
+                    "Could not locate solution root containing 'AdvDec.MailSage.AI.Host'. " +
+                    $"Searched upward from '{addInDir}'.");
+            }
+
+            var config = addInDir.Contains(@"\Release") ? "Release" : "Debug";
+            var candidate = Path.Combine(solutionRoot.FullName,
+                "AdvDec.MailSage.AI.Host", "bin", config, "net8.0", "win-x64",
+                "AdvDec.MailSage.AI.Host.exe");
+
+            if (!File.Exists(candidate))
+            {
+                // Fallback for older / alternative build output locations
+                var fallback = Path.Combine(solutionRoot.FullName,
+                    "AdvDec.MailSage.AI.Host", "bin", "x64", config, "net8.0", "win-x64",
+                    "AdvDec.MailSage.AI.Host.exe");
+                if (File.Exists(fallback))
+                    return fallback;
+            }
+
+            return candidate;
         }
 
         protected override Microsoft.Office.Core.IRibbonExtensibility CreateRibbonExtensibilityObject()
