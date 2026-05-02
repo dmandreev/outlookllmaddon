@@ -48,8 +48,9 @@ public class OutlookService
 
             return selection[1] is MailItem;
         }
-        catch
+        catch (System.Exception ex)
         {
+            AddInLogger.Error("OutlookService.IsMailItemSelected: error checking selection.", ex);
             return false;
         }
     }

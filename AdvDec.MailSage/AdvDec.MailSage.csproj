@@ -228,6 +228,9 @@
     <Compile Include="Services\AddInController.cs">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Services\AddInLogger.cs">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="Services\RegistryService.cs">
       <SubType>Code</SubType>
     </Compile>

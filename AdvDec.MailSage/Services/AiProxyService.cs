@@ -18,29 +18,49 @@ public class AiProxyService : IAiEngine, IDisposable
     private JsonRpcAiClient _client;
     private Process _hostProcess;
 
+    public bool IsConnected => _client != null && _pipe != null && _pipe.IsConnected;
+
     public AiProxyService(string hostExecutablePath)
     {
         _hostExecutablePath = hostExecutablePath ?? throw new ArgumentNullException(nameof(hostExecutablePath));
         _pipeName = $"AdvDecMailSage_{Guid.NewGuid():N}";
+        AddInLogger.Info($"AiProxyService created. HostPath='{_hostExecutablePath}', PipeName='{_pipeName}'");
     }
 
     public async Task EnsureConnectedAsync(CancellationToken cancellationToken = default)
     {
         if (_client != null)
+        {
+            AddInLogger.Info("AiProxyService.EnsureConnectedAsync: already connected.");
             return;
+        }
 
+        AddInLogger.Info("AiProxyService.EnsureConnectedAsync: starting host process...");
         StartHostProcess();
 
+        AddInLogger.Info($"AiProxyService.EnsureConnectedAsync: connecting to pipe '{_pipeName}'...");
         _pipe = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-        await _pipe.ConnectAsync(30000, cancellationToken).ConfigureAwait(false);
 
-        _client = new JsonRpcAiClient(_pipe);
+        try
+        {
+            await _pipe.ConnectAsync(30000, cancellationToken).ConfigureAwait(false);
+            _client = new JsonRpcAiClient(_pipe);
+            AddInLogger.Info("AiProxyService.EnsureConnectedAsync: connected to host successfully.");
+        }
+        catch (Exception ex)
+        {
+            AddInLogger.Error($"AiProxyService.EnsureConnectedAsync: failed to connect to pipe '{_pipeName}'.", ex);
+            throw;
+        }
     }
 
     private void StartHostProcess()
     {
         if (_hostProcess != null && !_hostProcess.HasExited)
+        {
+            AddInLogger.Info($"AiProxyService.StartHostProcess: host already running (PID {_hostProcess.Id}).");
             return;
+        }
 
         var startInfo = new ProcessStartInfo(_hostExecutablePath, _pipeName)
         {
@@ -57,43 +77,107 @@ public class AiProxyService : IAiEngine, IDisposable
 #endif
         };
 
-        _hostProcess = Process.Start(startInfo);
+        try
+        {
+            _hostProcess = Process.Start(startInfo);
+            AddInLogger.Info($"AiProxyService.StartHostProcess: host started (PID {_hostProcess.Id}).");
+        }
+        catch (Exception ex)
+        {
+            AddInLogger.Error($"AiProxyService.StartHostProcess: failed to start host '{_hostExecutablePath}'.", ex);
+            throw;
+        }
     }
 
     public async Task<AnalysisResult> AnalyzeAsync(AnalysisRequest request, CancellationToken cancellationToken)
     {
+        AddInLogger.Info("AiProxyService.AnalyzeAsync: ensuring connection...");
         await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
-        return await _client!.AnalyzeAsync(request, cancellationToken).ConfigureAwait(false);
+        AddInLogger.Info($"AiProxyService.AnalyzeAsync: sending request (Type={request.Type}, Subject='{request.Email?.Subject}').");
+        try
+        {
+            var result = await _client!.AnalyzeAsync(request, cancellationToken).ConfigureAwait(false);
+            AddInLogger.Info("AiProxyService.AnalyzeAsync: received result.");
+            return result;
+        }
+        catch (Exception ex)
+        {
+            AddInLogger.Error("AiProxyService.AnalyzeAsync: request failed.", ex);
+            throw;
+        }
     }
 
     public async Task<System.Collections.Generic.IReadOnlyList<ModelInfo>> GetAvailableModelsAsync(CancellationToken cancellationToken)
     {
+        AddInLogger.Info("AiProxyService.GetAvailableModelsAsync: ensuring connection...");
         await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
-        return await _client!.GetAvailableModelsAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var models = await _client!.GetAvailableModelsAsync(cancellationToken).ConfigureAwait(false);
+            AddInLogger.Info($"AiProxyService.GetAvailableModelsAsync: received {models.Count} models.");
+            return models;
+        }
+        catch (Exception ex)
+        {
+            AddInLogger.Error("AiProxyService.GetAvailableModelsAsync: request failed.", ex);
+            throw;
+        }
     }
 
     public async Task<bool> HealthCheckAsync(CancellationToken cancellationToken)
     {
+        AddInLogger.Info("AiProxyService.HealthCheckAsync: ensuring connection...");
         await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
-        return await _client!.HealthCheckAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var healthy = await _client!.HealthCheckAsync(cancellationToken).ConfigureAwait(false);
+            AddInLogger.Info($"AiProxyService.HealthCheckAsync: result={healthy}.");
+            return healthy;
+        }
+        catch (Exception ex)
+        {
+            AddInLogger.Error("AiProxyService.HealthCheckAsync: request failed.", ex);
+            throw;
+        }
     }
 
     public void Dispose()
     {
-        _client?.Dispose();
-        _pipe?.Dispose();
+        AddInLogger.Info("AiProxyService.Dispose: cleaning up...");
+
+        try
+        {
+            _client?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            AddInLogger.Error("AiProxyService.Dispose: error disposing client.", ex);
+        }
+
+        try
+        {
+            _pipe?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            AddInLogger.Error("AiProxyService.Dispose: error disposing pipe.", ex);
+        }
 
         try
         {
             if (_hostProcess != null && !_hostProcess.HasExited)
             {
+                AddInLogger.Info($"AiProxyService.Dispose: killing host process (PID {_hostProcess.Id}).");
                 _hostProcess.Kill();
-                _hostProcess.Dispose();
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // ignored
+            AddInLogger.Error("AiProxyService.Dispose: error killing host process.", ex);
+        }
+        finally
+        {
+            _hostProcess?.Dispose();
         }
     }
 }

@@ -19,13 +19,14 @@ namespace AdvDec.MailSage
 
         private void ThisAddIn_Startup(object sender, System.EventArgs e)
         {
-            Ribbon.MailSageRibbon.Log("ThisAddIn_Startup begin");
+            AddInLogger.Info("ThisAddIn_Startup begin");
             try
             {
                 _outlookService = new OutlookService(Application);
                 _accountMonitor = new AccountMonitor(_outlookService);
 
                 var hostPath = ResolveHostPath();
+                AddInLogger.Info($"ThisAddIn_Startup: resolved host path '{hostPath}'");
                 _aiProxy = new AiProxyService(hostPath);
                 _controller = new AddInController(_outlookService, _accountMonitor, _aiProxy);
 
@@ -39,25 +40,30 @@ namespace AdvDec.MailSage
                 var accountToSelect = accounts.FirstOrDefault(a => a.SmtpAddress == savedAccount)?.SmtpAddress
                                       ?? accounts.FirstOrDefault()?.SmtpAddress;
 
+                AddInLogger.Info($"ThisAddIn_Startup: found {accounts.Count} account(s). Saved='{savedAccount}', Selected='{accountToSelect}'");
+
                 if (!string.IsNullOrEmpty(accountToSelect))
                 {
                     _controller.SelectAccount(accountToSelect);
                 }
 
-                Ribbon.MailSageRibbon.Log("MailSage add-in initialized.");
+                AddInLogger.Info("ThisAddIn_Startup: MailSage add-in initialized successfully.");
             }
             catch (System.Exception ex)
             {
+                AddInLogger.Error("ThisAddIn_Startup: initialization failed.", ex);
                 MessageBox.Show($"MailSage initialization failed: {ex.Message}", "MailSage", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
         private void ThisAddIn_Shutdown(object sender, System.EventArgs e)
         {
+            AddInLogger.Info("ThisAddIn_Shutdown begin");
             UnhookExplorerEvents();
             _controller?.Dispose();
             _aiProxy?.Dispose();
             _accountMonitor?.Dispose();
+            AddInLogger.Info("ThisAddIn_Shutdown complete");
         }
 
         private static string ResolveHostPath()
@@ -68,7 +74,7 @@ namespace AdvDec.MailSage
 
         protected override Microsoft.Office.Core.IRibbonExtensibility CreateRibbonExtensibilityObject()
         {
-            Ribbon.MailSageRibbon.Log("CreateRibbonExtensibilityObject called");
+            AddInLogger.Info("CreateRibbonExtensibilityObject called");
             _ribbon ??= new MailSageRibbon();
             return _ribbon;
         }

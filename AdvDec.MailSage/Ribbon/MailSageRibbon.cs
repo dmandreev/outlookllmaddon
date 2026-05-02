@@ -18,16 +18,6 @@ public class MailSageRibbon : IRibbonExtensibility
     private OutlookService _outlookService;
     private Action<string> _onAccountSelected;
 
-    public static void Log(string message)
-    {
-        try
-        {
-            var path = Path.Combine(Path.GetTempPath(), "MailSage_Ribbon.log");
-            File.AppendAllText(path, $"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}");
-        }
-        catch { }
-    }
-
     private static string LoadRibbonXml()
     {
         try
@@ -37,7 +27,7 @@ public class MailSageRibbon : IRibbonExtensibility
             using var stream = assembly.GetManifestResourceStream(resourceName);
             if (stream == null)
             {
-                Log($"LoadRibbonXml: resource '{resourceName}' not found. Available: {string.Join(", ", assembly.GetManifestResourceNames())}");
+                AddInLogger.Error($"LoadRibbonXml: resource '{resourceName}' not found. Available: {string.Join(", ", assembly.GetManifestResourceNames())}");
                 return string.Empty;
             }
             using var reader = new StreamReader(stream);
@@ -45,7 +35,7 @@ public class MailSageRibbon : IRibbonExtensibility
         }
         catch (Exception ex)
         {
-            Log($"LoadRibbonXml ERROR: {ex}");
+            AddInLogger.Error("LoadRibbonXml ERROR", ex);
             return string.Empty;
         }
     }
@@ -59,21 +49,21 @@ public class MailSageRibbon : IRibbonExtensibility
 
     public string GetCustomUI(string ribbonID)
     {
-        Log($"GetCustomUI called for ribbonID='{ribbonID}'");
+        AddInLogger.Info($"GetCustomUI called for ribbonID='{ribbonID}'");
         try
         {
             return LoadRibbonXml();
         }
         catch (Exception ex)
         {
-            Log($"GetCustomUI ERROR: {ex}");
+            AddInLogger.Error("GetCustomUI ERROR", ex);
             return string.Empty;
         }
     }
 
     public void Ribbon_Load(IRibbonUI ribbonUI)
     {
-        Log("Ribbon_Load called");
+        AddInLogger.Info("Ribbon_Load called");
         _ribbon = ribbonUI;
     }
 
@@ -128,7 +118,7 @@ public class MailSageRibbon : IRibbonExtensibility
 
     public void OnAccountSelected(IRibbonControl control, string selectedId, int selectedIndex)
     {
-        Log($"OnAccountSelected: {selectedId}");
+        AddInLogger.Info($"OnAccountSelected: {selectedId}");
         if (!string.IsNullOrEmpty(selectedId))
         {
             RegistryService.SetSelectedAccount(selectedId);
@@ -147,7 +137,7 @@ public class MailSageRibbon : IRibbonExtensibility
 
     public void OnReplyClicked(IRibbonControl control)
     {
-        Log("OnReplyClicked");
+        AddInLogger.Info("OnReplyClicked");
         MessageBox.Show("hello", "MailSage", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 

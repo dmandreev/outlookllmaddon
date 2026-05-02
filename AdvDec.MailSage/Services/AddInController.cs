@@ -20,29 +20,41 @@ public class AddInController : IDisposable
         _aiEngine = aiEngine ?? throw new ArgumentNullException(nameof(aiEngine));
 
         _accountMonitor.NewMailReceived += OnNewMailReceived;
+        AddInLogger.Info("AddInController created.");
     }
 
     public void SelectAccount(string smtpAddress)
     {
+        AddInLogger.Info($"AddInController.SelectAccount: {smtpAddress}");
         _accountMonitor.SetAccount(smtpAddress);
     }
 
     public async Task<AnalysisResult> AnalyzeSelectedEmailAsync(MailItem mailItem)
     {
-        var dto = ExtractEmailDto(mailItem);
-        var request = new AnalysisRequest
+        AddInLogger.Info($"AddInController.AnalyzeSelectedEmailAsync: subject='{mailItem.Subject}'");
+        try
         {
-            Email = dto,
-            Type = AnalysisType.Summary
-        };
+            var dto = ExtractEmailDto(mailItem);
+            var request = new AnalysisRequest
+            {
+                Email = dto,
+                Type = AnalysisType.Summary
+            };
 
-        return await _aiEngine.AnalyzeAsync(request, System.Threading.CancellationToken.None).ConfigureAwait(false);
+            var result = await _aiEngine.AnalyzeAsync(request, System.Threading.CancellationToken.None).ConfigureAwait(false);
+            AddInLogger.Info("AddInController.AnalyzeSelectedEmailAsync: analysis completed.");
+            return result;
+        }
+        catch (System.Exception ex)
+        {
+            AddInLogger.Error("AddInController.AnalyzeSelectedEmailAsync: analysis failed.", ex);
+            throw;
+        }
     }
 
     private void OnNewMailReceived(object sender, MailItem mailItem)
     {
-        // TODO: Auto-analyze or notify user
-        System.Diagnostics.Debug.WriteLine($"New mail: {mailItem.Subject}");
+        AddInLogger.Info($"AddInController.OnNewMailReceived: subject='{mailItem.Subject}'");
     }
 
     private static EmailMessageDto ExtractEmailDto(MailItem mailItem)
@@ -81,6 +93,7 @@ public class AddInController : IDisposable
 
     public void Dispose()
     {
+        AddInLogger.Info("AddInController.Dispose");
         _accountMonitor.NewMailReceived -= OnNewMailReceived;
         _accountMonitor.Dispose();
     }

@@ -17,7 +17,7 @@ public static class RegistryService
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Registry read failed: {ex.Message}");
+            AddInLogger.Error("RegistryService.GetSelectedAccount: registry read failed.", ex);
             return null;
         }
     }
@@ -31,7 +31,7 @@ public static class RegistryService
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Registry write failed: {ex.Message}");
+            AddInLogger.Error("RegistryService.SetSelectedAccount: registry write failed.", ex);
         }
     }
 }
