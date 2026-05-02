@@ -95,6 +95,48 @@ public class AddInController : IDisposable
         }
     }
 
+    public async Task ReplyWithAiAsync()
+    {
+        var mailItem = _outlookService.GetSelectedMailItem();
+        if (mailItem == null)
+        {
+            AddInLogger.Warn("AddInController.ReplyWithAiAsync: no mail item selected.");
+            throw new InvalidOperationException("No email selected.");
+        }
+
+        MailItem reply = null;
+        try
+        {
+            reply = ReplyComposerService.CreateReply(mailItem);
+
+            var dto = ExtractEmailDto(mailItem);
+            var request = new AnalysisRequest
+            {
+                Email = dto,
+                Type = AnalysisType.ReplyDraft,
+                PreferredModel = _selectedModelId
+            };
+
+            var result = await _aiEngine.AnalyzeAsync(request, System.Threading.CancellationToken.None);
+            AddInLogger.Info($"AddInController.ReplyWithAiAsync: analysis completed. Success={result.Success}");
+
+            if (result.Success && !string.IsNullOrEmpty(result.OutputText))
+            {
+                await ReplyComposerService.TypeReplyAsync(reply, result.OutputText);
+            }
+            else if (!result.Success)
+            {
+                AddInLogger.Warn($"AddInController.ReplyWithAiAsync: AI failed - {result.ErrorMessage}");
+                throw new InvalidOperationException($"AI reply generation failed: {result.ErrorMessage}");
+            }
+        }
+        catch (System.Exception ex)
+        {
+            AddInLogger.Error("AddInController.ReplyWithAiAsync: failed.", ex);
+            throw;
+        }
+    }
+
     private void OnNewMailReceived(object sender, MailItem mailItem)
     {
         AddInLogger.Info($"AddInController.OnNewMailReceived: subject='{mailItem.Subject}'");

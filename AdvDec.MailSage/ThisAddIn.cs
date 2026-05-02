@@ -36,7 +36,8 @@ namespace AdvDec.MailSage
                     _outlookService,
                     smtp => _controller?.SelectAccount(smtp),
                     modelId => _controller?.SelectModel(modelId),
-                    () => _controller?.AnalyzeSelectedEmailAsync());
+                    () => _controller?.AnalyzeSelectedEmailAsync(),
+                    () => _controller?.ReplyWithAiAsync());
                 HookExplorerEvents();
 
                 // Load saved account from registry or fallback to first available

@@ -20,6 +20,8 @@ public class MailSageRibbon : IRibbonExtensibility
     private Action<string> _onAccountSelected;
     private Action<string> _onModelSelected;
     private Func<Task<AnalysisResult>> _onAnalyze;
+    private Func<Task> _onReplyWithAi;
+    private bool _isReplying;
 
     private List<AccountInfo> _accounts = new();
     private List<ModelInfo> _models = new();
@@ -53,12 +55,14 @@ public class MailSageRibbon : IRibbonExtensibility
         OutlookService outlookService,
         Action<string> onAccountSelected,
         Action<string> onModelSelected,
-        Func<Task<AnalysisResult>> onAnalyze)
+        Func<Task<AnalysisResult>> onAnalyze,
+        Func<Task> onReplyWithAi)
     {
         _outlookService = outlookService ?? throw new ArgumentNullException(nameof(outlookService));
         _onAccountSelected = onAccountSelected ?? throw new ArgumentNullException(nameof(onAccountSelected));
         _onModelSelected = onModelSelected ?? throw new ArgumentNullException(nameof(onModelSelected));
         _onAnalyze = onAnalyze ?? throw new ArgumentNullException(nameof(onAnalyze));
+        _onReplyWithAi = onReplyWithAi ?? throw new ArgumentNullException(nameof(onReplyWithAi));
         RefreshAccounts();
     }
 
@@ -203,20 +207,24 @@ public class MailSageRibbon : IRibbonExtensibility
 
     public async void OnReplyClicked(IRibbonControl control)
     {
-        AddInLogger.Info("OnReplyClicked: initiating analysis...");
+        if (_isReplying)
+            return;
+
+        _isReplying = true;
+        AddInLogger.Info("OnReplyClicked: initiating AI reply...");
+
         try
         {
-            var result = await _onAnalyze().ConfigureAwait(false);
-            var message = result.Success
-                ? result.OutputText
-                : $"Analysis failed: {result.ErrorMessage}";
-            MessageBox.Show(message, "MailSage", MessageBoxButtons.OK,
-                result.Success ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+            await _onReplyWithAi();
         }
         catch (Exception ex)
         {
-            AddInLogger.Error("OnReplyClicked: exception during analysis.", ex);
-            MessageBox.Show($"Analysis error: {ex.Message}", "MailSage", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            AddInLogger.Error("OnReplyClicked: exception during AI reply.", ex);
+            MessageBox.Show($"Reply error: {ex.Message}", "MailSage", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            _isReplying = false;
         }
     }
 
