@@ -86,6 +86,11 @@ public class MailSageRibbon : IRibbonExtensibility
         _ribbon?.InvalidateControl("ddActiveAccount");
     }
 
+    public void InvalidateControl(string controlId)
+    {
+        _ribbon?.InvalidateControl(controlId);
+    }
+
     #region DropDown Callbacks
 
     public int GetItemCount(IRibbonControl control)
@@ -134,6 +139,11 @@ public class MailSageRibbon : IRibbonExtensibility
     #endregion
 
     #region Button Callbacks
+
+    public bool GetEnabled(IRibbonControl control)
+    {
+        return _outlookService?.IsMailItemSelected() ?? false;
+    }
 
     public void OnReplyClicked(IRibbonControl control)
     {

@@ -20,6 +20,7 @@
                   imageMso="Reply"
                   size="large"
                   onAction="OnReplyClicked"
+                  getEnabled="GetEnabled"
                   supertip="Ответить на выбранное письмо."/>
         </group>
       </tab>

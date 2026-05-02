@@ -33,6 +33,26 @@ public class OutlookService
         }
         return null;
     }
+
+    public bool IsMailItemSelected()
+    {
+        try
+        {
+            var explorer = _application.ActiveExplorer();
+            if (explorer == null)
+                return false;
+
+            var selection = explorer.Selection;
+            if (selection == null || selection.Count == 0)
+                return false;
+
+            return selection[1] is MailItem;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 }
 
 public class AccountInfo

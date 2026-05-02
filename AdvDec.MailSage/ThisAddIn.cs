@@ -31,6 +31,7 @@ namespace AdvDec.MailSage
 
                 // Initialize Ribbon after services are ready
                 _ribbon?.Initialize(_outlookService, smtp => _controller?.SelectAccount(smtp));
+                HookExplorerEvents();
 
                 // Load saved account from registry or fallback to first available
                 var savedAccount = RegistryService.GetSelectedAccount();
@@ -53,6 +54,7 @@ namespace AdvDec.MailSage
 
         private void ThisAddIn_Shutdown(object sender, System.EventArgs e)
         {
+            UnhookExplorerEvents();
             _controller?.Dispose();
             _aiProxy?.Dispose();
             _accountMonitor?.Dispose();
@@ -69,6 +71,43 @@ namespace AdvDec.MailSage
             Ribbon.MailSageRibbon.Log("CreateRibbonExtensibilityObject called");
             _ribbon ??= new MailSageRibbon();
             return _ribbon;
+        }
+
+        private void HookExplorerEvents()
+        {
+            foreach (Explorer explorer in Application.Explorers)
+            {
+                HookExplorer(explorer);
+            }
+
+            ((ExplorersEvents_Event)Application.Explorers).NewExplorer += OnNewExplorer;
+        }
+
+        private void UnhookExplorerEvents()
+        {
+            ((ExplorersEvents_Event)Application.Explorers).NewExplorer -= OnNewExplorer;
+        }
+
+        private void OnNewExplorer(Explorer explorer)
+        {
+            HookExplorer(explorer);
+        }
+
+        private void HookExplorer(Explorer explorer)
+        {
+            var events = (ExplorerEvents_10_Event)explorer;
+            ExplorerEvents_10_SelectionChangeEventHandler selHandler = null;
+            ExplorerEvents_10_CloseEventHandler closeHandler = null;
+
+            selHandler = () => _ribbon?.InvalidateControl("btnReply");
+            closeHandler = () =>
+            {
+                events.SelectionChange -= selHandler;
+                events.Close -= closeHandler;
+            };
+
+            events.SelectionChange += selHandler;
+            events.Close += closeHandler;
         }
 
         #region VSTO generated code
