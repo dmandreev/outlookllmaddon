@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using AdvDec.MailSage.Contracts.Dto;
 using AdvDec.MailSage.Contracts.Enums;
@@ -44,7 +45,7 @@ public class AddInController : IDisposable
         AddInLogger.Info("AddInController.GetAvailableModelsAsync: fetching from AI engine...");
         try
         {
-            var models = await _aiEngine.GetAvailableModelsAsync(System.Threading.CancellationToken.None).ConfigureAwait(false);
+            var models = await _aiEngine.GetAvailableModelsAsync(CancellationToken.None).ConfigureAwait(false);
             AddInLogger.Info($"AddInController.GetAvailableModelsAsync: received {models.Count} models.");
             foreach (var model in models)
             {
@@ -84,7 +85,7 @@ public class AddInController : IDisposable
                 PreferredModel = _selectedModelId
             };
 
-            var result = await _aiEngine.AnalyzeAsync(request, System.Threading.CancellationToken.None).ConfigureAwait(false);
+            var result = await _aiEngine.AnalyzeAsync(request, CancellationToken.None).ConfigureAwait(false);
             AddInLogger.Info($"AddInController.AnalyzeSelectedEmailAsync: analysis completed. Success={result.Success}, Duration={result.Duration.TotalMilliseconds}ms");
             return result;
         }
@@ -105,9 +106,16 @@ public class AddInController : IDisposable
         }
 
         MailItem reply = null;
+        using var cts = new CancellationTokenSource();
+        UserKeyboardMonitor monitor = null;
+
         try
         {
             reply = ReplyComposerService.CreateReply(mailItem);
+
+            // Install global keyboard hook immediately so the user can cancel
+            // the AI request as well as the typing animation.
+            monitor = UserKeyboardMonitor.Start(cts);
 
             var dto = ExtractEmailDto(mailItem);
             var request = new AnalysisRequest
@@ -117,12 +125,19 @@ public class AddInController : IDisposable
                 PreferredModel = _selectedModelId
             };
 
-            var result = await _aiEngine.AnalyzeAsync(request, System.Threading.CancellationToken.None);
+            var result = await _aiEngine.AnalyzeAsync(request, cts.Token).ConfigureAwait(false);
             AddInLogger.Info($"AddInController.ReplyWithAiAsync: analysis completed. Success={result.Success}");
+
+            if (cts.IsCancellationRequested)
+            {
+                AddInLogger.Info("AddInController.ReplyWithAiAsync: cancelled by user input before typing.");
+                return;
+            }
 
             if (result.Success && !string.IsNullOrEmpty(result.OutputText))
             {
-                await ReplyComposerService.TypeReplyAsync(reply, result.OutputText);
+                var typer = ReplyTyperFactory.Create();
+                await typer.TypeReplyAsync(reply, result.OutputText, cts.Token).ConfigureAwait(true);
             }
             else if (!result.Success)
             {
@@ -130,10 +145,18 @@ public class AddInController : IDisposable
                 throw new InvalidOperationException($"AI reply generation failed: {result.ErrorMessage}");
             }
         }
+        catch (OperationCanceledException)
+        {
+            AddInLogger.Info("AddInController.ReplyWithAiAsync: operation cancelled by user.");
+        }
         catch (System.Exception ex)
         {
             AddInLogger.Error("AddInController.ReplyWithAiAsync: failed.", ex);
             throw;
+        }
+        finally
+        {
+            monitor?.Dispose();
         }
     }
 

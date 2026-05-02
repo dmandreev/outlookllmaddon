@@ -238,6 +238,27 @@
     <Compile Include="Services\RegistryService.cs">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Services\MarkdownTokenizer.cs">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Services\IReplyTyper.cs">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Services\WordEditorReplyTyper.cs">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Services\KeyboardReplyTyper.cs">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Services\KeyboardInputSimulator.cs">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Services\UserKeyboardMonitor.cs">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Services\ReplyTyperFactory.cs">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="Services\ReplyComposerService.cs">
       <SubType>Code</SubType>
     </Compile>

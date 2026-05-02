@@ -104,11 +104,35 @@ public class JsonRpcAiClient : IAiEngine, IDisposable
 
     private async Task<JsonRpcMessage?> ReadMessageAsync(CancellationToken ct)
     {
-        using var reader = new StreamReader(_stream, Encoding.UTF8, true, 1024, leaveOpen: true);
-        var line = await reader.ReadLineAsync().ConfigureAwait(false);
-        if (line == null)
-            return null;
+        // In .NET Standard 2.0 StreamReader.ReadLineAsync has no CancellationToken overload.
+        // We read byte-by-byte directly from the stream so cancellation is honoured
+        // and we avoid StreamReader buffering issues when abandoning a read.
+        using var ms = new MemoryStream(256);
+        var buffer = new byte[1];
 
+        while (true)
+        {
+            int read;
+            try
+            {
+                read = await _stream.ReadAsync(buffer, 0, 1, ct).ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException)
+            {
+                _logger?.LogWarning("RPC stream disposed during read.");
+                return null;
+            }
+
+            if (read == 0)
+                return null;
+
+            if (buffer[0] == (byte)'\n')
+                break;
+
+            ms.WriteByte(buffer[0]);
+        }
+
+        var line = Encoding.UTF8.GetString(ms.ToArray());
         _logger?.LogTrace("RPC raw receive: {Line}", line);
         return JsonSerializer.Deserialize<JsonRpcMessage>(line);
     }

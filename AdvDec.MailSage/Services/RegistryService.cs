@@ -9,6 +9,7 @@ public static class RegistryService
     private const string SelectedAccountValueName = "SelectedAccount";
     private const string SelectedProviderValueName = "SelectedProvider";
     private const string SelectedModelValueName = "SelectedModel";
+    private const string UseKeyboardTyperValueName = "UseKeyboardTyper";
 
     public static string GetSelectedAccount()
     {
@@ -88,6 +89,36 @@ public static class RegistryService
         catch (Exception ex)
         {
             AddInLogger.Error("RegistryService.SetSelectedModel: registry write failed.", ex);
+        }
+    }
+
+    public static bool GetUseKeyboardTyper()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath);
+            var value = key?.GetValue(UseKeyboardTyperValueName);
+            if (value is string s && bool.TryParse(s, out var result))
+                return result;
+            return true; // keyboard mode is the default
+        }
+        catch (Exception ex)
+        {
+            AddInLogger.Error("RegistryService.GetUseKeyboardTyper: registry read failed.", ex);
+            return true; // keyboard mode is the default
+        }
+    }
+
+    public static void SetUseKeyboardTyper(bool useKeyboard)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath);
+            key?.SetValue(UseKeyboardTyperValueName, useKeyboard.ToString(), RegistryValueKind.String);
+        }
+        catch (Exception ex)
+        {
+            AddInLogger.Error("RegistryService.SetUseKeyboardTyper: registry write failed.", ex);
         }
     }
 }

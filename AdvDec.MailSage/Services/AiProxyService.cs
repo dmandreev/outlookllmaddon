@@ -100,6 +100,12 @@ public class AiProxyService : IAiEngine, IDisposable
             AddInLogger.Info("AiProxyService.AnalyzeAsync: received result.");
             return result;
         }
+        catch (OperationCanceledException)
+        {
+            AddInLogger.Warn("AiProxyService.AnalyzeAsync: cancelled. Resetting connection.");
+            ResetConnection();
+            throw;
+        }
         catch (Exception ex)
         {
             AddInLogger.Error("AiProxyService.AnalyzeAsync: request failed.", ex);
@@ -116,6 +122,12 @@ public class AiProxyService : IAiEngine, IDisposable
             var models = await _client!.GetAvailableModelsAsync(cancellationToken).ConfigureAwait(false);
             AddInLogger.Info($"AiProxyService.GetAvailableModelsAsync: received {models.Count} models.");
             return models;
+        }
+        catch (OperationCanceledException)
+        {
+            AddInLogger.Warn("AiProxyService.GetAvailableModelsAsync: cancelled. Resetting connection.");
+            ResetConnection();
+            throw;
         }
         catch (Exception ex)
         {
@@ -134,6 +146,12 @@ public class AiProxyService : IAiEngine, IDisposable
             AddInLogger.Info($"AiProxyService.HealthCheckAsync: result={healthy}.");
             return healthy;
         }
+        catch (OperationCanceledException)
+        {
+            AddInLogger.Warn("AiProxyService.HealthCheckAsync: cancelled. Resetting connection.");
+            ResetConnection();
+            throw;
+        }
         catch (Exception ex)
         {
             AddInLogger.Error("AiProxyService.HealthCheckAsync: request failed.", ex);
@@ -141,18 +159,17 @@ public class AiProxyService : IAiEngine, IDisposable
         }
     }
 
-    public void Dispose()
+    private void ResetConnection()
     {
-        AddInLogger.Info("AiProxyService.Dispose: cleaning up...");
-
         try
         {
             _client?.Dispose();
         }
         catch (Exception ex)
         {
-            AddInLogger.Error("AiProxyService.Dispose: error disposing client.", ex);
+            AddInLogger.Error("AiProxyService.ResetConnection: error disposing client.", ex);
         }
+        _client = null;
 
         try
         {
@@ -160,8 +177,15 @@ public class AiProxyService : IAiEngine, IDisposable
         }
         catch (Exception ex)
         {
-            AddInLogger.Error("AiProxyService.Dispose: error disposing pipe.", ex);
+            AddInLogger.Error("AiProxyService.ResetConnection: error disposing pipe.", ex);
         }
+        _pipe = null;
+    }
+
+    public void Dispose()
+    {
+        AddInLogger.Info("AiProxyService.Dispose: cleaning up...");
+        ResetConnection();
 
         try
         {
