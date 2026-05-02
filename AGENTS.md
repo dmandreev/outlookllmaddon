@@ -8,12 +8,14 @@
 
 | Component | Target | Notes |
 |-----------|--------|-------|
-| **Add-in** | .NET Framework 4.7.2, **AnyCPU** | VSTO 4.0, classic `.csproj` format |
+| **Add-in** | .NET Framework 4.7.2, **AnyCPU** | VSTO 4.0, classic `.csproj` format, C# 10.0 |
 | **Contracts** | .NET Standard 2.0, C# 10 | Shared DTOs and `IAiEngine` interface |
 | **IPC** | .NET Standard 2.0, C# 10 | Named Pipes + lightweight JSON-RPC transport |
-| **AI.Core** | .NET 8, **AnyCPU** | LLamaSharp / OpenRouter providers, prompt builders (runs x64 at runtime) |
-| **AI.Host** | .NET 8, **AnyCPU**, Console EXE (`win-x64` RID) | `Microsoft.Extensions.Hosting`, self-hosted pipe server |
-| **Tests** | net472 (MSTest) / net8.0 (xUnit + Moq) | Unit + integration tests |
+| **AI.Core** | .NET 8, **AnyCPU**, C# 12 | LLamaSharp / OpenRouter providers, prompt builders (runs x64 at runtime) |
+| **AI.Host** | .NET 8, **AnyCPU**, C# 12, Console EXE (`win-x64` RID) | `Microsoft.Extensions.Hosting`, self-hosted pipe server. `OutputType` is `Exe` in Debug, `WinExe` in Release |
+| **Tests.AI.Core** | net8.0, C# 12 | xUnit + Moq |
+| **Tests.Integration** | net8.0, C# 12 | xUnit |
+| **Tests** | net472, C# 7.3 | MSTest (VSTO add-in tests) |
 
 ## Project Structure
 
@@ -28,30 +30,48 @@ AdvDec.MailSage/
 │
 ├── AdvDec.MailSage/             # VSTO Add-in (AnyCPU, classic csproj)
 │   ├── ThisAddIn.cs             # Composition root
+│   ├── Ribbon/
+│   │   ├── MailSageRibbon.cs    # IRibbonExtensibility implementation
+│   │   └── MailSageRibbon.xml   # Ribbon XML (embedded resource)
 │   ├── Services/
-│   │   ├── OutlookService.cs
-│   │   ├── AccountMonitor.cs
+│   │   ├── OutlookService.cs    # Outlook Object Model wrapper
+│   │   ├── AccountMonitor.cs    # Inbox folder event monitor
 │   │   ├── AiProxyService.cs    # NamedPipe client + AI Host process spawn
-│   │   └── AddInController.cs
+│   │   ├── AddInController.cs   # UI + business logic orchestration
+│   │   ├── AddInLogger.cs       # Static file logger (%TEMP%\MailSage.log)
+│   │   └── RegistryService.cs   # HKCU persistence for selected account/model
 │   └── Properties/
 │
 ├── AdvDec.MailSage.Contracts/   # .NET Standard 2.0 (SDK-style)
 │   ├── Dto/
+│   │   ├── EmailMessageDto.cs
+│   │   ├── AnalysisRequest.cs
+│   │   ├── AnalysisResult.cs
+│   │   ├── AttachmentInfo.cs
+│   │   └── ModelInfo.cs
 │   ├── Enums/
-│   └── Ipc/IAiEngine.cs
+│   │   └── AnalysisType.cs
+│   └── Ipc/
+│       └── IAiEngine.cs
 │
 ├── AdvDec.MailSage.Ipc/         # .NET Standard 2.0 (SDK-style)
 │   └── JsonRpc/
 │       ├── JsonRpcAiClient.cs   # IAiEngine client implementation
-│       └── JsonRpcAiServer.cs   # Request dispatcher
+│       ├── JsonRpcAiServer.cs   # Request dispatcher
+│       └── JsonRpcMessage.cs    # Internal JSON-RPC DTO
 │
 ├── AdvDec.MailSage.AI.Core/     # .NET 8, AnyCPU (SDK-style)
-│   ├── Abstractions/ILanguageModel.cs
+│   ├── Abstractions/
+│   │   └── ILanguageModel.cs
+│   ├── Models/
+│   │   └── ModelCapabilities.cs
 │   ├── Providers/
-│   │   ├── LlamaSharpProvider.cs
-│   │   ├── OpenRouterProvider.cs
-│   │   └── ModelRouter.cs
+│   │   ├── LlamaSharpProvider.cs      # Stub (NotImplementedException)
+│   │   ├── OpenRouterProvider.cs      # Stub (NotImplementedException)
+│   │   ├── ModelRouter.cs             # Routing by model ID
+│   │   └── StubLanguageModel.cs       # Working demo provider
 │   └── Prompts/
+│       └── AnalysisPromptBuilder.cs
 │
 ├── AdvDec.MailSage.AI.Host/     # .NET 8, AnyCPU, Console EXE (SDK-style)
 │   ├── Program.cs
@@ -63,10 +83,14 @@ AdvDec.MailSage/
 │   └── ThisAddInTests.cs
 │
 ├── AdvDec.MailSage.Tests.AI.Core/      # net8.0, xUnit + Moq
-│   └── Prompts, Providers tests
+│   ├── Prompts/
+│   │   └── AnalysisPromptBuilderTests.cs
+│   └── Providers/
+│       └── ModelRouterTests.cs
 │
 └── AdvDec.MailSage.Tests.Integration/  # net8.0, xUnit
-    └── Ipc/NamedPipeIntegrationTests.cs
+    └── Ipc/
+        └── NamedPipeIntegrationTests.cs
 ```
 
 ## Build System
@@ -85,7 +109,23 @@ AdvDec.MailSage/
 
 ### Warnings Policy
 
-All projects have `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` enabled. Warnings must be resolved architecturally — never suppressed with `#pragma warning disable` or `NoWarn` (unless explicitly documented, e.g., `CA1416` in AI.Host for platform-specific API usage).
+All projects have `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` enabled. Warnings must be resolved architecturally — never suppressed with `#pragma warning disable` or `NoWarn` (unless explicitly documented).
+
+> **Exception:** `AdvDec.MailSage.AI.Host` explicitly sets `<NoWarn>CA1416</NoWarn>` because it uses platform-specific Windows APIs (`NamedPipeServerStreamAcl`, `PipeSecurity`). This is the only allowed suppression.
+
+### Automatic AI Host Build
+
+The VSTO `.csproj` contains an MSBuild target (`BuildAiHost`) that automatically restores and builds `AdvDec.MailSage.AI.Host` **before** the add-in compiles:
+
+```xml
+<Target Name="BuildAiHost" BeforeTargets="BeforeBuild">
+  <MSBuild Projects="..\AdvDec.MailSage.AI.Host\AdvDec.MailSage.AI.Host.csproj"
+           Targets="Restore;Build"
+           Properties="Configuration=$(Configuration);Platform=AnyCPU" />
+</Target>
+```
+
+This means `build-all.cmd` (MSBuild) will always produce a fresh `AI.Host.exe` alongside the add-in.
 
 ### Build Commands
 
@@ -132,8 +172,12 @@ msbuild AdvDec.MailSage.sln -restore /p:Configuration=Release /p:Platform="Any C
 ### Run / Debug
 
 1. Set `AdvDec.MailSage` as the startup project in Visual Studio.
-2. Ensure `AdvDec.MailSage.AI.Host` is built first (so the EXE exists for the add-in to spawn).
-3. Press **F5** — Visual Studio launches Outlook with the add-in loaded.
+2. Press **F5** — Visual Studio launches Outlook with the add-in loaded. (`BuildAiHost` ensures the EXE is built automatically.)
+3. `ThisAddIn_Startup` automatically:
+   - generates a unique pipe name,
+   - launches `AdvDec.MailSage.AI.Host.exe`,
+   - connects via `NamedPipeClientStream`,
+   - creates the `IAiEngine` proxy.
 
 ## Testing
 
@@ -169,6 +213,14 @@ dotnet vstest AdvDec.MailSage.Tests\bin\Debug\net472\AdvDec.MailSage.Tests.dll
 dotnet vstest AdvDec.MailSage.Tests\bin\Release\net472\AdvDec.MailSage.Tests.dll
 ```
 
+### Current Test Coverage
+
+| Assembly | Framework | Count | Focus |
+|----------|-----------|-------|-------|
+| `AdvDec.MailSage.Tests.AI.Core` | net8.0, xUnit | 5 | `AnalysisPromptBuilder` (2), `ModelRouter` (3) |
+| `AdvDec.MailSage.Tests.Integration` | net8.0, xUnit | 2 | `HealthCheck` + `AnalyzeAsync` over real Named Pipe |
+| `AdvDec.MailSage.Tests` | net472, MSTest | 1 | Placeholder (`Placeholder_Test_Passes`) |
+
 ### Testability Guidelines
 
 - **Contracts** are pure DTOs — trivial to test.
@@ -191,13 +243,23 @@ dotnet vstest AdvDec.MailSage.Tests\bin\Release\net472\AdvDec.MailSage.Tests.dll
 | Contracts | `Microsoft.Bcl.AsyncInterfaces` | 8.0.0 |
 | Ipc | `System.Text.Json` | 8.0.5 |
 | Ipc | `System.IO.Pipes.AccessControl` | 5.0.0 |
+| Ipc | `Microsoft.Extensions.Logging.Abstractions` | 8.0.0 |
+| VSTO Add-in | `Microsoft.Extensions.Logging.Abstractions` | 8.0.0 |
 | AI.Host | `Microsoft.Extensions.Hosting` | 8.0.0 |
 | AI.Host | `Microsoft.Extensions.Configuration.Json` | 8.0.0 |
+| AI.Host | `Microsoft.Extensions.Options.ConfigurationExtensions` | 8.0.0 |
+| Tests (VSTO) | `Microsoft.NET.Test.Sdk` | 17.8.0 |
+| Tests (VSTO) | `MSTest.TestAdapter` | 3.1.1 |
+| Tests (VSTO) | `MSTest.TestFramework` | 3.1.1 |
+| Tests.AI.Core | `Microsoft.NET.Test.Sdk` | 17.8.0 |
 | Tests.AI.Core | `xunit` | 2.6.2 |
+| Tests.AI.Core | `xunit.runner.visualstudio` | 2.5.4 |
 | Tests.AI.Core | `Moq` | 4.20.69 |
+| Tests.Integration | `Microsoft.NET.Test.Sdk` | 17.8.0 |
 | Tests.Integration | `xunit` | 2.6.2 |
+| Tests.Integration | `xunit.runner.visualstudio` | 2.5.4 |
 
-> **Note:** `LLamaSharp` packages are **not yet referenced** — they will be added to `AI.Core` when the provider is implemented.
+> **Note:** `LLamaSharp` packages are **commented out** in `AI.Core.csproj` — the project compiles without them. `LlamaSharpProvider` and `OpenRouterProvider` are currently stubs that throw `NotImplementedException`. Only `StubLanguageModel` has a working implementation (word-by-word demo generation with delays).
 
 ## Security Considerations
 
@@ -205,6 +267,7 @@ dotnet vstest AdvDec.MailSage.Tests\bin\Release\net472\AdvDec.MailSage.Tests.dll
 - **API Keys:** OpenRouter keys should be stored in Windows Credential Manager or DPAPI-encrypted config, not committed to source control.
 - **ClickOnce signing:** The temporary PFX (`AdvDec.MailSage_TemporaryKey.pfx`) must be replaced with a production certificate before release.
 - **Models:** GGUF files are stored outside the install directory (`%LocalAppData%\AdvDec.MailSage\Models\`) to avoid bloating the installer.
+- **Registry:** `RegistryService` persists only non-sensitive UI state (`SelectedAccount`, `SelectedProvider`, `SelectedModel`) under `HKCU\Software\AdvDec\MailSage`.
 
 ## Common Pitfalls for Agents
 
@@ -213,3 +276,4 @@ dotnet vstest AdvDec.MailSage.Tests\bin\Release\net472\AdvDec.MailSage.Tests.dll
 3. **Do not** reference `AI.Core` or `AI.Host` directly from the VSTO project — they are .NET 8 (runs as x64). The add-in only references `Contracts` and `Ipc` (both .NET Standard 2.0).
 4. When adding new files to the VSTO project, you **must** add `<Compile Include="...">` entries in the classic `.csproj` file — SDK-style auto-globbing does not apply.
 5. `StreamReader` over a `NamedPipeServerStream` may throw `IOException` or `ObjectDisposedException` when the client disconnects — handle gracefully (see `JsonRpcAiServer.RunAsync`).
+6. The VSTO project **auto-builds** `AI.Host` via `BuildAiHost` target, so you generally do not need to run `build-sdk.cmd` before `build-all.cmd`.
