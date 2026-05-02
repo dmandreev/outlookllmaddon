@@ -1,0 +1,48 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Office.Interop.Outlook;
+
+namespace AdvDec.MailSage.Services;
+
+public class OutlookService
+{
+    private readonly Application _application;
+
+    public OutlookService(Application application)
+    {
+        _application = application ?? throw new ArgumentNullException(nameof(application));
+    }
+
+    public IEnumerable<AccountInfo> GetAccounts()
+    {
+        foreach (Account account in _application.Session.Accounts)
+        {
+            yield return new AccountInfo(account.SmtpAddress, account.DisplayName);
+        }
+    }
+
+    public MAPIFolder GetInboxForAccount(string smtpAddress)
+    {
+        foreach (Account account in _application.Session.Accounts)
+        {
+            if (account.SmtpAddress.Equals(smtpAddress, StringComparison.OrdinalIgnoreCase))
+            {
+                return account.DeliveryStore.GetDefaultFolder(OlDefaultFolders.olFolderInbox);
+            }
+        }
+        return null;
+    }
+}
+
+public class AccountInfo
+{
+    public string SmtpAddress { get; }
+    public string DisplayName { get; }
+
+    public AccountInfo(string smtpAddress, string displayName)
+    {
+        SmtpAddress = smtpAddress;
+        DisplayName = displayName;
+    }
+}
