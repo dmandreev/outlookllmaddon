@@ -27,9 +27,9 @@ public class StubLanguageModel : ILanguageModel
     {
         var words = new[]
         {
-            "This", "is", "a", "stub", "response", "from", "the", "default", "LlamaSharp", "model.",
-            "It", "simulates", "word-by-word", "generation", "to", "mimic", "real", "neural", "network",
-            "token", "streaming.", "Your", "email", "was", "received", "and", "processed", "successfully."
+            "This", "is", "a", "stub", "response", "from", "the", "**default**", "LlamaSharp", "model.",
+            "It", "simulates", "*word-by-word*", "generation", "to", "mimic", "real", "*neural*", "network",
+            "**token**", "streaming.", "Your", "email", "was", "received", "and", "processed", "*successfully.*"
         };
 
         var sb = new StringBuilder();

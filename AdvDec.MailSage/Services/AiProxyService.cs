@@ -64,6 +64,7 @@ public class AiProxyService : IAiEngine, IDisposable
 
         var startInfo = new ProcessStartInfo(_hostExecutablePath, _pipeName)
         {
+            WorkingDirectory = Path.GetDirectoryName(_hostExecutablePath)!,
 #if DEBUG
             CreateNoWindow = false,
             UseShellExecute = false,
