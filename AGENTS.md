@@ -8,7 +8,7 @@
 
 | Component | Target | Notes |
 |-----------|--------|-------|
-| **Add-in** | .NET Framework 4.7.2, **AnyCPU** | VSTO 4.0, classic `.csproj` format, C# 10.0 |
+| **Add-in** | .NET Framework 4.7.2, **AnyCPU** | VSTO 4.0, classic `.csproj` format, C# 10.0. References `Microsoft.Office.Interop.Word` for programmatic reply editing. |
 | **Contracts** | .NET Standard 2.0, C# 10 | Shared DTOs and `IAiEngine` interface |
 | **IPC** | .NET Standard 2.0, C# 10 | Named Pipes + lightweight JSON-RPC transport |
 | **AI.Core** | .NET 8, **AnyCPU**, C# 12 | LLamaSharp / OpenRouter providers, prompt builders (runs x64 at runtime) |
@@ -38,6 +38,7 @@ AdvDec.MailSage/
 │   │   ├── AccountMonitor.cs    # Inbox folder event monitor
 │   │   ├── AiProxyService.cs    # NamedPipe client + AI Host process spawn
 │   │   ├── AddInController.cs   # UI + business logic orchestration
+│   │   ├── ReplyComposerService.cs  # Word editor reply creation + word-by-word typing with markdown formatting
 │   │   ├── AddInLogger.cs       # Static file logger (%TEMP%\MailSage.log)
 │   │   └── RegistryService.cs   # HKCU persistence for selected account/model
 │   └── Properties/
@@ -277,3 +278,8 @@ dotnet vstest AdvDec.MailSage.Tests\bin\Release\net472\AdvDec.MailSage.Tests.dll
 4. When adding new files to the VSTO project, you **must** add `<Compile Include="...">` entries in the classic `.csproj` file — SDK-style auto-globbing does not apply.
 5. `StreamReader` over a `NamedPipeServerStream` may throw `IOException` or `ObjectDisposedException` when the client disconnects — handle gracefully (see `JsonRpcAiServer.RunAsync`).
 6. The VSTO project **auto-builds** `AI.Host` via `BuildAiHost` target, so you generally do not need to run `build-sdk.cmd` before `build-all.cmd`.
+7. **Word Interop thread affinity:** `Inspector.WordEditor` and all `Word.Document` / `Word.Range` operations must run on the UI thread. Do **not** use `ConfigureAwait(false)` before or during Word OM calls.
+8. **Word Interop initialization delay:** After `MailItem.Reply()` + `Display()`, `Inspector.WordEditor` may not be immediately ready. Always await a short delay (`Task.Delay(200-300)`) before casting `Inspector.WordEditor` to `Word.Document`.
+9. **No `record` types in the VSTO project:** .NET Framework 4.7.2 does not provide `System.Runtime.CompilerServices.IsExternalInit` without a polyfill. Use plain `struct` or `class` instead of `record struct` / `record class`.
+10. **Ambiguous `Exception` type:** When `using Microsoft.Office.Interop.Outlook;` is present, `catch (Exception ex)` becomes ambiguous because Outlook defines its own `Exception` type. Always qualify it as `catch (System.Exception ex)`.
+11. **Reply feature:** The Ribbon `btnReply` creates a real Outlook reply (`MailItem.Reply()`), sends `AnalysisType.ReplyDraft` to the AI Host, then types the response word-by-word into the Word editor using `Word.Range.Text`. It supports live `**bold**` and `*italic*` formatting parsed from markdown.
