@@ -19,6 +19,7 @@ namespace AdvDec.MailSage
 
         private void ThisAddIn_Startup(object sender, System.EventArgs e)
         {
+            Ribbon.MailSageRibbon.Log("ThisAddIn_Startup begin");
             try
             {
                 _outlookService = new OutlookService(Application);
@@ -27,6 +28,9 @@ namespace AdvDec.MailSage
                 var hostPath = ResolveHostPath();
                 _aiProxy = new AiProxyService(hostPath);
                 _controller = new AddInController(_outlookService, _accountMonitor, _aiProxy);
+
+                // Initialize Ribbon after services are ready
+                _ribbon?.Initialize(_outlookService, smtp => _controller?.SelectAccount(smtp));
 
                 // Load saved account from registry or fallback to first available
                 var savedAccount = RegistryService.GetSelectedAccount();
@@ -39,7 +43,7 @@ namespace AdvDec.MailSage
                     _controller.SelectAccount(accountToSelect);
                 }
 
-                System.Diagnostics.Debug.WriteLine("MailSage add-in initialized.");
+                Ribbon.MailSageRibbon.Log("MailSage add-in initialized.");
             }
             catch (System.Exception ex)
             {
@@ -60,15 +64,11 @@ namespace AdvDec.MailSage
             return Path.Combine(addInDir, @"..\..\AdvDec.MailSage.AI.Host\bin\x64\Debug\net8.0\AdvDec.MailSage.AI.Host.exe");
         }
 
-        protected override object RequestService(Guid serviceGuid)
+        protected override Microsoft.Office.Core.IRibbonExtensibility CreateRibbonExtensibilityObject()
         {
-            if (serviceGuid == typeof(Microsoft.Office.Core.IRibbonExtensibility).GUID)
-            {
-                _ribbon ??= new MailSageRibbon(_outlookService, smtp => _controller?.SelectAccount(smtp));
-                return _ribbon;
-            }
-
-            return base.RequestService(serviceGuid);
+            Ribbon.MailSageRibbon.Log("CreateRibbonExtensibilityObject called");
+            _ribbon ??= new MailSageRibbon();
+            return _ribbon;
         }
 
         #region VSTO generated code

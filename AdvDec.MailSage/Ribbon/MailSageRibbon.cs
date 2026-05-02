@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using AdvDec.MailSage.Services;
 using Microsoft.Office.Core;
@@ -13,35 +13,72 @@ public class MailSageRibbon : IRibbonExtensibility
 {
     private IRibbonUI _ribbon;
     private List<AccountInfo> _accounts = new();
-    private readonly OutlookService _outlookService;
-    private readonly Action<string> _onAccountSelected;
+    private OutlookService _outlookService;
+    private Action<string> _onAccountSelected;
 
-    public MailSageRibbon(OutlookService outlookService, Action<string> onAccountSelected)
+    public static void Log(string message)
+    {
+        try
+        {
+            var path = Path.Combine(Path.GetTempPath(), "MailSage_Ribbon.log");
+            File.AppendAllText(path, $"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
+    private const string RibbonXml = @"<?xml version=""1.0"" encoding=""UTF-8""?>
+<customUI xmlns=""http://schemas.microsoft.com/office/2009/07/customui"" onLoad=""Ribbon_Load"">
+  <ribbon>
+    <tabs>
+      <tab id=""tabMailSage"" label=""MailSage"" keytip=""MS"">
+        <group id=""grpAccount"" label=""Аккаунт"">
+          <dropDown id=""ddActiveAccount""
+                    label=""Активный аккаунт""
+                    getItemCount=""GetItemCount""
+                    getItemLabel=""GetItemLabel""
+                    getItemID=""GetItemID""
+                    getSelectedItemID=""GetSelectedItemID""
+                    onAction=""OnAccountSelected""
+                    sizeString=""xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx""
+                    supertip=""Выберите Outlook-аккаунт, который будет обслуживаться аддоном.""/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>";
+
+    public void Initialize(OutlookService outlookService, Action<string> onAccountSelected)
     {
         _outlookService = outlookService ?? throw new ArgumentNullException(nameof(outlookService));
         _onAccountSelected = onAccountSelected ?? throw new ArgumentNullException(nameof(onAccountSelected));
+        RefreshAccounts();
     }
 
     public string GetCustomUI(string ribbonID)
     {
-        var assembly = Assembly.GetExecutingAssembly();
-        var resourceName = "AdvDec.MailSage.Ribbon.MailSageRibbon.xml";
-        using var stream = assembly.GetManifestResourceStream(resourceName);
-        if (stream == null)
-            throw new InvalidOperationException($"Ribbon resource '{resourceName}' not found.");
-
-        using var reader = new System.IO.StreamReader(stream);
-        return reader.ReadToEnd();
+        Log($"GetCustomUI called for ribbonID='{ribbonID}'");
+        try
+        {
+            return RibbonXml;
+        }
+        catch (Exception ex)
+        {
+            Log($"GetCustomUI ERROR: {ex}");
+            return string.Empty;
+        }
     }
 
     public void Ribbon_Load(IRibbonUI ribbonUI)
     {
+        Log("Ribbon_Load called");
         _ribbon = ribbonUI;
-        RefreshAccounts();
     }
 
     public void RefreshAccounts()
     {
+        if (_outlookService == null)
+            return;
+
         _accounts = _outlookService.GetAccounts().ToList();
         _ribbon?.InvalidateControl("ddActiveAccount");
     }
@@ -83,10 +120,11 @@ public class MailSageRibbon : IRibbonExtensibility
 
     public void OnAccountSelected(IRibbonControl control, string selectedId, int selectedIndex)
     {
+        Log($"OnAccountSelected: {selectedId}");
         if (!string.IsNullOrEmpty(selectedId))
         {
             RegistryService.SetSelectedAccount(selectedId);
-            _onAccountSelected(selectedId);
+            _onAccountSelected?.Invoke(selectedId);
         }
     }
 
