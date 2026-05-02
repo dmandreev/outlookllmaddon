@@ -16,10 +16,12 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Moq" Version="4.20.69" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.0" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\AdvDec.MailSage.AI.Core\AdvDec.MailSage.AI.Core.csproj" />
+    <ProjectReference Include="..\AdvDec.MailSage.AI.Host\AdvDec.MailSage.AI.Host.csproj" />
     <ProjectReference Include="..\AdvDec.MailSage.Contracts\AdvDec.MailSage.Contracts.csproj" />
   </ItemGroup>
 
