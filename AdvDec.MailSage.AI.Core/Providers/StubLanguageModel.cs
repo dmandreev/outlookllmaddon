@@ -33,16 +33,39 @@ public class StubLanguageModel : ILanguageModel
         };
 
         var sb = new StringBuilder();
-        foreach (var word in words)
+        int index = 0;
+        int burstIndex = 0;
+        var random = new Random();
+
+        while (index < words.Length)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (sb.Length > 0)
-                sb.Append(' ');
-            sb.Append(word);
+            int remaining = words.Length - index;
 
-            // Simulate token generation delay (50–150 ms per word, varying)
-            await Task.Delay(50 + (word.Length % 3) * 30, cancellationToken).ConfigureAwait(false);
+            // Alternate chunk sizes to mimic real LLM streaming bursts:
+            // 3-4 words, pause, 5-7 words, pause, and so on.
+            int minChunk = (burstIndex % 2 == 0) ? 3 : 5;
+            int maxChunk = (burstIndex % 2 == 0) ? 4 : 7;
+            int chunkSize = random.Next(minChunk, maxChunk + 1);
+            if (chunkSize > remaining)
+                chunkSize = remaining;
+
+            for (int i = 0; i < chunkSize; i++)
+            {
+                if (sb.Length > 0)
+                    sb.Append(' ');
+                sb.Append(words[index + i]);
+            }
+            index += chunkSize;
+            burstIndex++;
+
+            // Simulate inference pause between bursts (150-400 ms)
+            if (index < words.Length)
+            {
+                int pauseMs = 150 + random.Next(0, 251);
+                await Task.Delay(pauseMs, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         return sb.ToString();

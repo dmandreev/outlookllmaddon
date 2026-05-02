@@ -32,12 +32,23 @@ public class Program
         // Configure AI models
         var sharedHttpClient = new HttpClient { BaseAddress = new Uri("https://openrouter.ai/api/") };
 
+        var logger = builder.Services.BuildServiceProvider().GetRequiredService<ILogger<Program>>();
+
         var stubModel = new StubLanguageModel("stub-llama");
-        var llamaModel = new LlamaSharpProvider("qwen2.5-3b", @"C:\Models\qwen2.5-3b-instruct-q4_0.gguf");
+        logger.LogDebug("Registered stub model: {ModelId}", stubModel.ModelId);
+
+        var llamaPath = @"C:\Models\qwen2.5-3b-instruct-q4_0.gguf";
+        var llamaModel = new LlamaSharpProvider("qwen2.5-3b", llamaPath);
+        logger.LogDebug("Registered LlamaSharp model: {ModelId} (path={Path}, exists={Exists})", llamaModel.ModelId, llamaPath, File.Exists(llamaPath));
+
         var openRouterGpt4o = new OpenRouterProvider("openrouter-gpt4o", "not-set", sharedHttpClient);
+        logger.LogDebug("Registered OpenRouter model: {ModelId}", openRouterGpt4o.ModelId);
+
         var openRouterClaude = new OpenRouterProvider("openrouter-claude-sonnet", "not-set", sharedHttpClient);
+        logger.LogDebug("Registered OpenRouter model: {ModelId}", openRouterClaude.ModelId);
 
         var router = new ModelRouter(new ILanguageModel[] { stubModel, llamaModel, openRouterGpt4o, openRouterClaude }, "stub-llama");
+        logger.LogInformation("AI Host configured with {Count} models. Default: {DefaultModelId}", router.GetAvailableModelIds().Count, router.ModelId);
 
         var modelInfos = new List<ModelInfo>
         {
