@@ -7,7 +7,7 @@
 | **IPC (обмен между Add-in и AI)** | **Named Pipes + JSON-RPC** | Не требует админских прав (в отличие от COM), работает между 32->64 бит, локально, без TCP/сети. Проще версионирование и отладка. |
 | **COM** | **Не используем** для IPC | COM out-of-process требует регистрации интерфейсов (regasm/Tlbexp), proxy/stub для 32<->64, права администратора. Избыточно для задачи. |
 | **Add-in** | VSTO, **.NET Framework 4.7.2**, **AnyCPU** | Стандарт для Outlook. AnyCPU автоматически загрузится как 32 или 64 бит в зависимости от Office. |
-| **AI Host** | **.NET 8**, **x64**, Console/Background Worker | LLamaSharp и тяжелые GGUF-модели требуют 64 бит и большого адресного пространства. .NET 8 дает производительность и совместимость с LLamaSharp.Backend. |
+| **AI Host** | **.NET 8**, Console/Background Worker (`win-x64`) | LLamaSharp и тяжелые GGUF-модели требуют 64 бит. .NET 8 на x64 Windows запускается как x64 даже с AnyCPU. |
 | **Общие контракты** | **.NET Standard 2.0** | Единая сборка DTO и интерфейсов, работает и в .NET Framework (VSTO), и в .NET 8 (AI Host). |
 | **LLamaSharp** | Инкапсулирован в 64-битном AI Host, lazy load | Не блокирует Outlook, модель грузится при первом запросе. |
 | **OpenRouter** | HttpClient внутри AI Host | Внешние вызовы идут из изолированного процесса, не из Outlook. |
@@ -43,13 +43,13 @@ AdvDec.MailSage.sln
 │       ├── JsonRpcAiClient.cs             (IAiEngine поверх NamedPipeClientStream)
 │       └── JsonRpcAiServer.cs             (диспетчер RPC-вызовов)
 │
-├── AdvDec.MailSage.AI.Host/            <- .NET 8, x64, Console App
+├── AdvDec.MailSage.AI.Host/            <- .NET 8, AnyCPU, Console App (публикуется win-x64)
 │   ├── Program.cs
 │   ├── HostService.cs                     (HostedService, держит PipeServer)
 │   ├── AiEngineRpcImpl.cs                 (реализация IAiEngine для JSON-RPC)
 │   └── appsettings.json
 │
-├── AdvDec.MailSage.AI.Core/            <- .NET 8, x64 (чистая логика)
+├── AdvDec.MailSage.AI.Core/            <- .NET 8, AnyCPU (чистая логика)
 │   ├── Abstractions/
 │   │   └── ILanguageModel.cs
 │   ├── Models/
@@ -75,25 +75,24 @@ AdvDec.MailSage.sln
 | Проект | Платформа | Почему |
 |--------|-----------|--------|
 | `AdvDec.MailSage` | **AnyCPU** | Должен работать и в 32-битном, и в 64-битном Outlook |
-| `AdvDec.MailSage.AI.Host` | **x64** | LLamaSharp и большие модели требуют 64 бит |
-| `AdvDec.MailSage.AI.Core` | **x64** | То же самое |
-| `AdvDec.MailSage.Tests.AI.Core` | **x64** | Должен совпадать с платформой AI.Core |
+| `AdvDec.MailSage.AI.Host` | **AnyCPU** (публикуется как `win-x64`) | LLamaSharp требует 64-битный процесс; .NET 8 на x64 Windows запускается как x64 даже с AnyCPU |
+| `AdvDec.MailSage.AI.Core` | **AnyCPU** | Загружается AI.Host; JIT-компилируется в x64 на x64 Windows |
 | Остальные | **AnyCPU** | .NET Standard 2.0 или тесты |
 
 ### Сборка SDK-style проектов
 
 ```powershell
 # Контракты и IPC
-dotnet build AdvDec.MailSage.Contracts
-dotnet build AdvDec.MailSage.Ipc
+dotnet build AdvDec.MailSage.Contracts --property:Platform=AnyCPU
+dotnet build AdvDec.MailSage.Ipc --property:Platform=AnyCPU
 
 # AI ядро и хост
-dotnet build AdvDec.MailSage.AI.Core
-dotnet build AdvDec.MailSage.AI.Host
+dotnet build AdvDec.MailSage.AI.Core --property:Platform=AnyCPU
+dotnet build AdvDec.MailSage.AI.Host --property:Platform=AnyCPU
 
 # Тесты
-dotnet build AdvDec.MailSage.Tests.AI.Core
-dotnet build AdvDec.MailSage.Tests.Integration
+dotnet build AdvDec.MailSage.Tests.AI.Core --property:Platform=AnyCPU
+dotnet build AdvDec.MailSage.Tests.Integration --property:Platform=AnyCPU
 ```
 
 ### Сборка VSTO Add-in

@@ -7,7 +7,7 @@ AI-ассистент для Microsoft Outlook. Анализирует вход�
 Решение состоит из двух основных частей:
 
 1. **VSTO Add-in** (AnyCPU, .NET Framework 4.7.2) — работает внутри Outlook, читает письма, отправляет на анализ.
-2. **AI Host** (x64, .NET 8) — изолированный 64-битный процесс, загружает LLM-модели и выполняет инференс.
+2. **AI Host** (.NET 8, публикуется как `win-x64`) — изолированный 64-битный процесс, загружает LLM-модели и выполняет инференс.
 
 Обмен между Add-in и AI Host происходит через **Named Pipes + JSON-RPC** (локально, без сети и админских прав).
 
@@ -29,8 +29,8 @@ AdvDec.MailSage/
 │   └── Services/                       # OutlookService, AccountMonitor, AiProxyService
 ├── AdvDec.MailSage.Contracts/          # DTO и интерфейсы (.NET Standard 2.0)
 ├── AdvDec.MailSage.Ipc/                # Named Pipes + JSON-RPC (.NET Standard 2.0)
-├── AdvDec.MailSage.AI.Core/            # AI-логика, провайдеры (.NET 8, x64)
-├── AdvDec.MailSage.AI.Host/            # Исполняемый хост-процесс (.NET 8, x64)
+├── AdvDec.MailSage.AI.Core/            # AI-логика, провайдеры (.NET 8, AnyCPU)
+├── AdvDec.MailSage.AI.Host/            # Исполняемый хост-процесс (.NET 8, AnyCPU, публикуется win-x64)
 ├── AdvDec.MailSage.Tests/              # Тесты Add-in (MSTest, net472)
 ├── AdvDec.MailSage.Tests.AI.Core/      # Юнит-тесты AI (xUnit + Moq, net8.0)
 └── AdvDec.MailSage.Tests.Integration/  # Интеграционные тесты IPC (xUnit, net8.0)
@@ -58,10 +58,10 @@ AdvDec.MailSage/
 
 | Что собираем | Команда | Путь к бинарникам |
 |--------------|---------|-------------------|
-| SDK-проекты (`dotnet build`) | `build-sdk.cmd` | `bin\x64\Debug\...` (текущая платформа x64) |
+| SDK-проекты (`dotnet build`) | `build-sdk.cmd` | `bin\Debug\...` |
 | Всё решение, включая VSTO (`msbuild`) | `build-all.cmd` | `bin\Debug\...` (Platform=Any CPU) |
 
-> **Почему разные пути?** `dotnet build` по умолчанию использует платформу текущей машины (`x64`), а MSBuild собирает с `Platform="Any CPU"`. Тестовые скрипты (`test-sdk.cmd`, `test-vsto.cmd`) автоматически ищут сборки в обоих местах.
+> **Единый путь:** все SDK-проекты собираются в `bin\Debug\...` независимо от способа сборки.
 
 ### Быстрая сборка (SDK-only, без VSTO)
 
@@ -116,11 +116,7 @@ msbuild AdvDec.MailSage.sln -restore /p:Configuration=Debug /p:Platform="Any CPU
 ### Запуск вручную
 
 ```powershell
-# После build-sdk.cmd (файлы в bin\x64\Debug)
-dotnet test AdvDec.MailSage.Tests.AI.Core\bin\x64\Debug\net8.0\AdvDec.MailSage.Tests.AI.Core.dll
-dotnet test AdvDec.MailSage.Tests.Integration\bin\x64\Debug\net8.0\AdvDec.MailSage.Tests.Integration.dll
-
-# После build-all.cmd (файлы в bin\Debug)
+# SDK тесты
 dotnet test AdvDec.MailSage.Tests.AI.Core\bin\Debug\net8.0\AdvDec.MailSage.Tests.AI.Core.dll
 dotnet test AdvDec.MailSage.Tests.Integration\bin\Debug\net8.0\AdvDec.MailSage.Tests.Integration.dll
 
@@ -136,7 +132,7 @@ dotnet vstest AdvDec.MailSage.Tests\bin\Debug\net472\AdvDec.MailSage.Tests.dll
 
 ## Отладка
 
-1. Убедитесь, что `AdvDec.MailSage.AI.Host` собран (EXE должен существовать в `bin\x64\Debug\net8.0\win-x64\`).
+1. Убедитесь, что `AdvDec.MailSage.AI.Host` собран (EXE должен существовать в `bin\Debug\net8.0\win-x64\`).
 2. В Visual Studio выберите `AdvDec.MailSage` как стартовый проект.
 3. Нажмите **F5** — запустится Outlook с загруженным add-in.
 4. `ThisAddIn_Startup` автоматически:

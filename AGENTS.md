@@ -11,8 +11,8 @@
 | **Add-in** | .NET Framework 4.7.2, **AnyCPU** | VSTO 4.0, classic `.csproj` format |
 | **Contracts** | .NET Standard 2.0, C# 10 | Shared DTOs and `IAiEngine` interface |
 | **IPC** | .NET Standard 2.0, C# 10 | Named Pipes + lightweight JSON-RPC transport |
-| **AI.Core** | .NET 8, **x64** | LLamaSharp / OpenRouter providers, prompt builders |
-| **AI.Host** | .NET 8, **x64**, Console EXE | `Microsoft.Extensions.Hosting`, self-hosted pipe server |
+| **AI.Core** | .NET 8, **AnyCPU** | LLamaSharp / OpenRouter providers, prompt builders (runs x64 at runtime) |
+| **AI.Host** | .NET 8, **AnyCPU**, Console EXE (`win-x64` RID) | `Microsoft.Extensions.Hosting`, self-hosted pipe server |
 | **Tests** | net472 (MSTest) / net8.0 (xUnit + Moq) | Unit + integration tests |
 
 ## Project Structure
@@ -45,7 +45,7 @@ AdvDec.MailSage/
 │       ├── JsonRpcAiClient.cs   # IAiEngine client implementation
 │       └── JsonRpcAiServer.cs   # Request dispatcher
 │
-├── AdvDec.MailSage.AI.Core/     # .NET 8, x64 (SDK-style)
+├── AdvDec.MailSage.AI.Core/     # .NET 8, AnyCPU (SDK-style)
 │   ├── Abstractions/ILanguageModel.cs
 │   ├── Providers/
 │   │   ├── LlamaSharpProvider.cs
@@ -53,7 +53,7 @@ AdvDec.MailSage/
 │   │   └── ModelRouter.cs
 │   └── Prompts/
 │
-├── AdvDec.MailSage.AI.Host/     # .NET 8, x64, Console EXE (SDK-style)
+├── AdvDec.MailSage.AI.Host/     # .NET 8, AnyCPU, Console EXE (SDK-style)
 │   ├── Program.cs
 │   ├── HostService.cs           # BackgroundService hosting NamedPipeServerStream
 │   ├── AiEngineRpcImpl.cs       # Server-side IAiEngine implementation
@@ -76,12 +76,12 @@ AdvDec.MailSage/
 | Project | Platform | Why |
 |---------|----------|-----|
 | `AdvDec.MailSage` | **AnyCPU** | Must load into 32-bit or 64-bit Outlook |
-| `AdvDec.MailSage.AI.Host` | **x64** | LLamaSharp / large models need 64-bit address space |
-| `AdvDec.MailSage.AI.Core` | **x64** | Same as host |
-| `AdvDec.MailSage.Tests.AI.Core` | **x64** | Must match the platform of AI.Core |
+| `AdvDec.MailSage.AI.Host` | **AnyCPU** (publishes as `win-x64`) | LLamaSharp runs in 64-bit process via OS default on x64 Windows |
+| `AdvDec.MailSage.AI.Core` | **AnyCPU** | Loaded by AI.Host; JIT-compiles to x64 at runtime |
 | All others | **AnyCPU** | .NET Standard 2.0 or test projects |
 
 > **Critical:** Never change the VSTO add-in to `x64` — it will fail to load in 32-bit Office installations.
+> **Note:** LLamaSharp requires a 64-bit process. On x64 Windows, .NET 8 defaults to x64 execution even with `AnyCPU`, so native `llama.dll` loads correctly.
 
 ### Warnings Policy
 
@@ -100,12 +100,6 @@ All projects have `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` enabled.
 | `test-vsto.cmd` | Runs MSTest (net472) via `dotnet vstest` | Only after `build-all.cmd` |
 | `test.cmd` | Runs `test-sdk.cmd` + `test-vsto.cmd` | Full validation |
 
-#### Platform / output folder nuance
-
-- **`dotnet build`** uses the **current machine platform** (`x64` on modern dev boxes). Output lands in `bin\x64\Debug\...` for projects with `<PlatformTarget>x64</PlatformTarget>`.
-- **`msbuild /p:Platform="Any CPU"`** puts output in `bin\Debug\...` (no `x64` subfolder).
-- The test scripts (`test-sdk.cmd`, `test-vsto.cmd`) check **both** locations automatically so you don't have to remember which build you ran.
-
 #### SDK-style projects (Contracts, Ipc, AI.Core, AI.Host, Tests)
 
 ```powershell
@@ -113,12 +107,12 @@ All projects have `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` enabled.
 .\build-sdk.cmd
 
 # Option B: manual (add --disable-build-servers if VBCSCompiler locks files)
-dotnet build AdvDec.MailSage.Contracts --disable-build-servers
-dotnet build AdvDec.MailSage.Ipc --disable-build-servers
-dotnet build AdvDec.MailSage.AI.Core --disable-build-servers
-dotnet build AdvDec.MailSage.AI.Host --disable-build-servers
-dotnet build AdvDec.MailSage.Tests.AI.Core --disable-build-servers
-dotnet build AdvDec.MailSage.Tests.Integration --disable-build-servers
+dotnet build AdvDec.MailSage.Contracts --disable-build-servers --property:Platform=AnyCPU
+dotnet build AdvDec.MailSage.Ipc --disable-build-servers --property:Platform=AnyCPU
+dotnet build AdvDec.MailSage.AI.Core --disable-build-servers --property:Platform=AnyCPU
+dotnet build AdvDec.MailSage.AI.Host --disable-build-servers --property:Platform=AnyCPU
+dotnet build AdvDec.MailSage.Tests.AI.Core --disable-build-servers --property:Platform=AnyCPU
+dotnet build AdvDec.MailSage.Tests.Integration --disable-build-servers --property:Platform=AnyCPU
 ```
 
 #### VSTO Add-in (classic csproj)
@@ -157,11 +151,7 @@ msbuild AdvDec.MailSage.sln -restore /p:Configuration=Debug /p:Platform="Any CPU
 #### Manual test commands (for diagnostics)
 
 ```powershell
-# SDK tests after build-sdk.cmd (bin\x64\Debug)
-dotnet test AdvDec.MailSage.Tests.AI.Core\bin\x64\Debug\net8.0\AdvDec.MailSage.Tests.AI.Core.dll
-dotnet test AdvDec.MailSage.Tests.Integration\bin\x64\Debug\net8.0\AdvDec.MailSage.Tests.Integration.dll
-
-# SDK tests after build-all.cmd (bin\Debug)
+# SDK tests
 dotnet test AdvDec.MailSage.Tests.AI.Core\bin\Debug\net8.0\AdvDec.MailSage.Tests.AI.Core.dll
 dotnet test AdvDec.MailSage.Tests.Integration\bin\Debug\net8.0\AdvDec.MailSage.Tests.Integration.dll
 
@@ -210,6 +200,6 @@ dotnet vstest AdvDec.MailSage.Tests\bin\Debug\net472\AdvDec.MailSage.Tests.dll
 
 1. **Do not** use `dotnet build` on the VSTO project — it will fail with missing `Microsoft.VisualStudio.Tools.Office.targets`.
 2. **Do not** change `AdvDec.MailSage` platform to `x64` — keep it `AnyCPU`.
-3. **Do not** reference `AI.Core` or `AI.Host` directly from the VSTO project — they are .NET 8 / x64. The add-in only references `Contracts` and `Ipc` (both .NET Standard 2.0).
+3. **Do not** reference `AI.Core` or `AI.Host` directly from the VSTO project — they are .NET 8 (runs as x64). The add-in only references `Contracts` and `Ipc` (both .NET Standard 2.0).
 4. When adding new files to the VSTO project, you **must** add `<Compile Include="...">` entries in the classic `.csproj` file — SDK-style auto-globbing does not apply.
 5. `StreamReader` over a `NamedPipeServerStream` may throw `IOException` or `ObjectDisposedException` when the client disconnects — handle gracefully (see `JsonRpcAiServer.RunAsync`).
