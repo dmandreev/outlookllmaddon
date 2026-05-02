@@ -94,25 +94,25 @@ All projects have `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` enabled.
 | Script | What it does | When to use |
 |--------|--------------|-------------|
 | `clean.cmd` | Deletes `bin/`, `obj/`, `.lscache`, `TestResults/`, `.vs/` | Before switching build methods or after pull |
-| `build-sdk.cmd` | `dotnet build` for all SDK-style projects | Working on AI/IPC only; faster, no VSTO |
-| `build-all.cmd` | `msbuild` for the **entire** solution | When VSTO add-in changed or for CI |
-| `test-sdk.cmd` | Runs xUnit tests (AI.Core + Integration) | After either build script |
-| `test-vsto.cmd` | Runs MSTest (net472) via `dotnet vstest` | Only after `build-all.cmd` |
-| `test.cmd` | Runs `test-sdk.cmd` + `test-vsto.cmd` | Full validation |
+| `build-sdk.cmd [Debug\|Release]` | `dotnet build` for all SDK-style projects | Working on AI/IPC only; faster, no VSTO |
+| `build-all.cmd [Debug\|Release]` | `msbuild` for the **entire** solution | When VSTO add-in changed or for CI |
+| `test-sdk.cmd [Debug\|Release]` | Runs xUnit tests (AI.Core + Integration) | After either build script |
+| `test-vsto.cmd [Debug\|Release]` | Runs MSTest (net472) via `dotnet vstest` | Only after `build-all.cmd` |
+| `test.cmd [Debug\|Release]` | Runs `test-sdk.cmd` + `test-vsto.cmd` | Full validation |
+
+> **Default:** `Debug` is used when configuration is omitted. Pass `Release` as the first argument to any build or test script. All scripts validate the argument and reject unknown values.
 
 #### SDK-style projects (Contracts, Ipc, AI.Core, AI.Host, Tests)
 
 ```powershell
 # Option A: convenience script (recommended)
-.\build-sdk.cmd
+.\build-sdk.cmd          # Debug (default)
+.\build-sdk.cmd Release  # Release
 
 # Option B: manual (add --disable-build-servers if VBCSCompiler locks files)
-dotnet build AdvDec.MailSage.Contracts --disable-build-servers --property:Platform=AnyCPU
-dotnet build AdvDec.MailSage.Ipc --disable-build-servers --property:Platform=AnyCPU
-dotnet build AdvDec.MailSage.AI.Core --disable-build-servers --property:Platform=AnyCPU
-dotnet build AdvDec.MailSage.AI.Host --disable-build-servers --property:Platform=AnyCPU
-dotnet build AdvDec.MailSage.Tests.AI.Core --disable-build-servers --property:Platform=AnyCPU
-dotnet build AdvDec.MailSage.Tests.Integration --disable-build-servers --property:Platform=AnyCPU
+dotnet build AdvDec.MailSage.Contracts --disable-build-servers --property:Platform=AnyCPU --property:Configuration=Debug
+dotnet build AdvDec.MailSage.Ipc --disable-build-servers --property:Platform=AnyCPU --property:Configuration=Debug
+...
 ```
 
 #### VSTO Add-in (classic csproj)
@@ -121,10 +121,12 @@ The VSTO project **cannot** be built with `dotnet build` (it requires `Microsoft
 
 ```powershell
 # Convenience script
-.\build-all.cmd
+.\build-all.cmd          # Debug (default)
+.\build-all.cmd Release  # Release
 
 # Manual
 msbuild AdvDec.MailSage.sln -restore /p:Configuration=Debug /p:Platform="Any CPU"
+msbuild AdvDec.MailSage.sln -restore /p:Configuration=Release /p:Platform="Any CPU"
 ```
 
 ### Run / Debug
@@ -139,24 +141,32 @@ msbuild AdvDec.MailSage.sln -restore /p:Configuration=Debug /p:Platform="Any CPU
 
 ```powershell
 # All tests at once
-.\test.cmd
+.\test.cmd          # Debug (default)
+.\test.cmd Release  # Release
 
 # SDK tests only (xUnit, .NET 8)
 .\test-sdk.cmd
+.\test-sdk.cmd Release
 
 # VSTO tests only (MSTest, .NET Framework 4.7.2)
 .\test-vsto.cmd
+.\test-vsto.cmd Release
 ```
 
 #### Manual test commands (for diagnostics)
 
 ```powershell
-# SDK tests
+# SDK tests (Debug)
 dotnet test AdvDec.MailSage.Tests.AI.Core\bin\Debug\net8.0\AdvDec.MailSage.Tests.AI.Core.dll
 dotnet test AdvDec.MailSage.Tests.Integration\bin\Debug\net8.0\AdvDec.MailSage.Tests.Integration.dll
 
+# SDK tests (Release)
+dotnet test AdvDec.MailSage.Tests.AI.Core\bin\Release\net8.0\AdvDec.MailSage.Tests.AI.Core.dll
+dotnet test AdvDec.MailSage.Tests.Integration\bin\Release\net8.0\AdvDec.MailSage.Tests.Integration.dll
+
 # VSTO tests (only valid after build-all.cmd / MSBuild)
 dotnet vstest AdvDec.MailSage.Tests\bin\Debug\net472\AdvDec.MailSage.Tests.dll
+dotnet vstest AdvDec.MailSage.Tests\bin\Release\net472\AdvDec.MailSage.Tests.dll
 ```
 
 ### Testability Guidelines

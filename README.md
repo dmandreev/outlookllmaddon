@@ -58,17 +58,23 @@ AdvDec.MailSage/
 
 | Что собираем | Команда | Путь к бинарникам |
 |--------------|---------|-------------------|
-| SDK-проекты (`dotnet build`) | `build-sdk.cmd` | `bin\Debug\...` |
-| Всё решение, включая VSTO (`msbuild`) | `build-all.cmd` | `bin\Debug\...` (Platform=Any CPU) |
+| SDK-проекты (`dotnet build`) | `build-sdk.cmd` | `bin\<Configuration>\...` |
+| Всё решение, включая VSTO (`msbuild`) | `build-all.cmd` | `bin\<Configuration>\...` (Platform=Any CPU) |
 
-> **Единый путь:** все SDK-проекты собираются в `bin\Debug\...` независимо от способа сборки.
+> **Единый путь:** все SDK-проекты собираются в `bin\Debug\...` (или `bin\Release\...`) независимо от способа сборки.
+>
+> По умолчанию используется `Debug`. Для `Release` добавьте аргумент: `build-all.cmd Release`.
 
 ### Быстрая сборка (SDK-only, без VSTO)
 
 Если вы работаете только над AI/IPC логикой и не трогаете Outlook-часть:
 
 ```powershell
+# Debug (по умолчанию)
 .\build-sdk.cmd
+
+# Release
+.\build-sdk.cmd Release
 ```
 
 Внутри используется `dotnet build` с флагом `--disable-build-servers`, чтобы избежать зависаний от `VBCSCompiler.exe`.
@@ -78,13 +84,18 @@ AdvDec.MailSage/
 VSTO-проект **нельзя** собрать через `dotnet build` — нужен MSBuild из Visual Studio:
 
 ```powershell
+# Debug (по умолчанию)
 .\build-all.cmd
+
+# Release
+.\build-all.cmd Release
 ```
 
 Или вручную:
 
 ```powershell
 msbuild AdvDec.MailSage.sln -restore /p:Configuration=Debug /p:Platform="Any CPU"
+msbuild AdvDec.MailSage.sln -restore /p:Configuration=Release /p:Platform="Any CPU"
 ```
 
 ### Очистка
@@ -100,7 +111,11 @@ msbuild AdvDec.MailSage.sln -restore /p:Configuration=Debug /p:Platform="Any CPU
 ### Запуск всех тестов
 
 ```powershell
+# Debug (по умолчанию)
 .\test.cmd
+
+# Release
+.\test.cmd Release
 ```
 
 ### По отдельности
@@ -108,20 +123,27 @@ msbuild AdvDec.MailSage.sln -restore /p:Configuration=Debug /p:Platform="Any CPU
 ```powershell
 # Только SDK тесты (xUnit, .NET 8) — AI.Core + Integration
 .\test-sdk.cmd
+.\test-sdk.cmd Release
 
 # Только VSTO тесты (MSTest, .NET Framework 4.7.2)
 .\test-vsto.cmd
+.\test-vsto.cmd Release
 ```
 
 ### Запуск вручную
 
 ```powershell
-# SDK тесты
+# SDK тесты (Debug)
 dotnet test AdvDec.MailSage.Tests.AI.Core\bin\Debug\net8.0\AdvDec.MailSage.Tests.AI.Core.dll
 dotnet test AdvDec.MailSage.Tests.Integration\bin\Debug\net8.0\AdvDec.MailSage.Tests.Integration.dll
 
+# SDK тесты (Release)
+dotnet test AdvDec.MailSage.Tests.AI.Core\bin\Release\net8.0\AdvDec.MailSage.Tests.AI.Core.dll
+dotnet test AdvDec.MailSage.Tests.Integration\bin\Release\net8.0\AdvDec.MailSage.Tests.Integration.dll
+
 # VSTO тесты (только после build-all.cmd)
 dotnet vstest AdvDec.MailSage.Tests\bin\Debug\net472\AdvDec.MailSage.Tests.dll
+dotnet vstest AdvDec.MailSage.Tests\bin\Release\net472\AdvDec.MailSage.Tests.dll
 ```
 
 ### Ожидаемый результат
@@ -132,7 +154,7 @@ dotnet vstest AdvDec.MailSage.Tests\bin\Debug\net472\AdvDec.MailSage.Tests.dll
 
 ## Отладка
 
-1. Убедитесь, что `AdvDec.MailSage.AI.Host` собран (EXE должен существовать в `bin\Debug\net8.0\win-x64\`).
+1. Убедитесь, что `AdvDec.MailSage.AI.Host` собран (EXE должен существовать в `bin\Debug\net8.0\win-x64\` или `bin\Release\net8.0\win-x64\` в зависимости от конфигурации).
 2. В Visual Studio выберите `AdvDec.MailSage` как стартовый проект.
 3. Нажмите **F5** — запустится Outlook с загруженным add-in.
 4. `ThisAddIn_Startup` автоматически:

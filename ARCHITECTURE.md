@@ -83,16 +83,16 @@ AdvDec.MailSage.sln
 
 ```powershell
 # Контракты и IPC
-dotnet build AdvDec.MailSage.Contracts --property:Platform=AnyCPU
-dotnet build AdvDec.MailSage.Ipc --property:Platform=AnyCPU
+dotnet build AdvDec.MailSage.Contracts --property:Platform=AnyCPU --property:Configuration=Debug
+dotnet build AdvDec.MailSage.Ipc --property:Platform=AnyCPU --property:Configuration=Debug
 
 # AI ядро и хост
-dotnet build AdvDec.MailSage.AI.Core --property:Platform=AnyCPU
-dotnet build AdvDec.MailSage.AI.Host --property:Platform=AnyCPU
+dotnet build AdvDec.MailSage.AI.Core --property:Platform=AnyCPU --property:Configuration=Debug
+dotnet build AdvDec.MailSage.AI.Host --property:Platform=AnyCPU --property:Configuration=Debug
 
 # Тесты
-dotnet build AdvDec.MailSage.Tests.AI.Core --property:Platform=AnyCPU
-dotnet build AdvDec.MailSage.Tests.Integration --property:Platform=AnyCPU
+dotnet build AdvDec.MailSage.Tests.AI.Core --property:Platform=AnyCPU --property:Configuration=Debug
+dotnet build AdvDec.MailSage.Tests.Integration --property:Platform=AnyCPU --property:Configuration=Debug
 ```
 
 ### Сборка VSTO Add-in
@@ -101,6 +101,7 @@ VSTO-проект (классический `.csproj`) **не собираетс
 
 ```powershell
 msbuild AdvDec.MailSage.sln -restore /p:Configuration=Debug /p:Platform='Any CPU'
+msbuild AdvDec.MailSage.sln -restore /p:Configuration=Release /p:Platform='Any CPU'
 ```
 
 ### Запуск тестов
@@ -115,6 +116,8 @@ dotnet test AdvDec.MailSage.Tests.Integration
 # Тесты Add-in (MSTest, требует net472)
 dotnet test AdvDec.MailSage.Tests
 ```
+
+> **Скрипты:** `test.cmd`, `test-sdk.cmd` и `test-vsto.cmd` теперь принимают аргумент `Debug` или `Release` (по умолчанию `Debug`).
 
 ### Отладка
 
