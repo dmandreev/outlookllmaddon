@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Windows.Forms;
 using AdvDec.MailSage.Services;
 using Microsoft.Office.Core;
 
@@ -26,26 +28,27 @@ public class MailSageRibbon : IRibbonExtensibility
         catch { }
     }
 
-    private const string RibbonXml = @"<?xml version=""1.0"" encoding=""UTF-8""?>
-<customUI xmlns=""http://schemas.microsoft.com/office/2009/07/customui"" onLoad=""Ribbon_Load"">
-  <ribbon>
-    <tabs>
-      <tab id=""tabMailSage"" label=""MailSage"" keytip=""MS"">
-        <group id=""grpAccount"" label=""Аккаунт"">
-          <dropDown id=""ddActiveAccount""
-                    label=""Активный аккаунт""
-                    getItemCount=""GetItemCount""
-                    getItemLabel=""GetItemLabel""
-                    getItemID=""GetItemID""
-                    getSelectedItemID=""GetSelectedItemID""
-                    onAction=""OnAccountSelected""
-                    sizeString=""xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx""
-                    supertip=""Выберите Outlook-аккаунт, который будет обслуживаться аддоном.""/>
-        </group>
-      </tab>
-    </tabs>
-  </ribbon>
-</customUI>";
+    private static string LoadRibbonXml()
+    {
+        try
+        {
+            var assembly = Assembly.GetExecutingAssembly();
+            var resourceName = "AdvDec.MailSage.Ribbon.MailSageRibbon.xml";
+            using var stream = assembly.GetManifestResourceStream(resourceName);
+            if (stream == null)
+            {
+                Log($"LoadRibbonXml: resource '{resourceName}' not found. Available: {string.Join(", ", assembly.GetManifestResourceNames())}");
+                return string.Empty;
+            }
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+        catch (Exception ex)
+        {
+            Log($"LoadRibbonXml ERROR: {ex}");
+            return string.Empty;
+        }
+    }
 
     public void Initialize(OutlookService outlookService, Action<string> onAccountSelected)
     {
@@ -59,7 +62,7 @@ public class MailSageRibbon : IRibbonExtensibility
         Log($"GetCustomUI called for ribbonID='{ribbonID}'");
         try
         {
-            return RibbonXml;
+            return LoadRibbonXml();
         }
         catch (Exception ex)
         {
@@ -126,6 +129,16 @@ public class MailSageRibbon : IRibbonExtensibility
             RegistryService.SetSelectedAccount(selectedId);
             _onAccountSelected?.Invoke(selectedId);
         }
+    }
+
+    #endregion
+
+    #region Button Callbacks
+
+    public void OnReplyClicked(IRibbonControl control)
+    {
+        Log("OnReplyClicked");
+        MessageBox.Show("hello", "MailSage", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     #endregion

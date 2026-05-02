@@ -2,7 +2,7 @@
 <customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui" onLoad="Ribbon_Load">
   <ribbon>
     <tabs>
-      <tab id="tabMailSage" label="MailSage">
+      <tab id="tabMailSage" label="MailSage" keytip="MS">
         <group id="grpAccount" label="Аккаунт">
           <dropDown id="ddActiveAccount"
                     label="Активный аккаунт"
@@ -13,6 +13,14 @@
                     onAction="OnAccountSelected"
                     sizeString="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
                     supertip="Выберите Outlook-аккаунт, который будет обслуживаться аддоном."/>
+        </group>
+        <group id="grpActions" label="Действия">
+          <button id="btnReply"
+                  label="Reply"
+                  imageMso="Reply"
+                  size="large"
+                  onAction="OnReplyClicked"
+                  supertip="Ответить на выбранное письмо."/>
         </group>
       </tab>
     </tabs>
