@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AdvDec.MailSage.Contracts.Dto;
 using AdvDec.MailSage.Contracts.Ipc;
+using Microsoft.Extensions.Logging;
 
 namespace AdvDec.MailSage.Ipc.JsonRpc;
 
@@ -14,11 +15,13 @@ public class JsonRpcAiServer : IDisposable
 {
     private readonly Stream _stream;
     private readonly IAiEngine _engine;
+    private readonly ILogger? _logger;
 
-    public JsonRpcAiServer(Stream stream, IAiEngine engine)
+    public JsonRpcAiServer(Stream stream, IAiEngine engine, ILogger? logger = null)
     {
         _stream = stream ?? throw new ArgumentNullException(nameof(stream));
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
+        _logger = logger;
     }
 
     public async Task RunAsync(CancellationToken cancellationToken)
@@ -45,9 +48,13 @@ public class JsonRpcAiServer : IDisposable
                 if (line == null)
                     break;
 
+                _logger?.LogTrace("RPC raw receive: {Line}", line);
+
                 var request = JsonSerializer.Deserialize<JsonRpcMessage>(line);
                 if (request == null || string.IsNullOrEmpty(request.Method))
                     continue;
+
+                _logger?.LogDebug("RPC request → id={Id}, method={Method}", request.Id, request.Method);
 
                 _ = Task.Run(async () => await HandleRequestAsync(request, cancellationToken).ConfigureAwait(false), cancellationToken);
             }
@@ -56,6 +63,8 @@ public class JsonRpcAiServer : IDisposable
         {
             // expected
         }
+
+        _logger?.LogInformation("RPC server stopped reading from stream.");
     }
 
     private async Task HandleRequestAsync(JsonRpcMessage request, CancellationToken ct)
@@ -76,6 +85,8 @@ public class JsonRpcAiServer : IDisposable
                 Id = request.Id,
                 Result = result != null ? JsonSerializer.SerializeToElement(result) : null
             };
+
+            _logger?.LogDebug("RPC response ← id={Id}, method={Method}", request.Id, request.Method);
         }
         catch (Exception ex)
         {
@@ -84,9 +95,13 @@ public class JsonRpcAiServer : IDisposable
                 Id = request.Id,
                 Error = ex.Message
             };
+
+            _logger?.LogWarning(ex, "RPC error ← id={Id}, method={Method}, error={Error}", request.Id, request.Method, ex.Message);
         }
 
         var json = JsonSerializer.Serialize(response) + "\n";
+        _logger?.LogTrace("RPC raw send: {Json}", json.TrimEnd());
+
         var bytes = Encoding.UTF8.GetBytes(json);
         await _stream.WriteAsync(bytes, 0, bytes.Length, ct).ConfigureAwait(false);
         await _stream.FlushAsync(ct).ConfigureAwait(false);

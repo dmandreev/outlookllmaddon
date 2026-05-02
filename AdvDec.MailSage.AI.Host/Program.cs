@@ -6,6 +6,7 @@ using AdvDec.MailSage.Contracts.Ipc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 
 namespace AdvDec.MailSage.AI.Host;
 
@@ -15,9 +16,11 @@ public class Program
     {
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(args);
 
-        builder.Logging.SetMinimumLevel(LogLevel.Information);
+        builder.Logging.ClearProviders();
+        builder.Logging.AddConfiguration(builder.Configuration.GetSection("Logging"));
         builder.Logging.AddSimpleConsole(options =>
         {
+            options.ColorBehavior = LoggerColorBehavior.Enabled;
             options.SingleLine = true;
             options.TimestampFormat = "[HH:mm:ss] ";
         });

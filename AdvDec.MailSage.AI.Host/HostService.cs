@@ -50,7 +50,7 @@ public class HostService : BackgroundService
                 await pipe.WaitForConnectionAsync(stoppingToken).ConfigureAwait(false);
                 _logger.LogInformation("Client connected.");
 
-                using var server = new JsonRpcAiServer(pipe, _engine);
+                using var server = new JsonRpcAiServer(pipe, _engine, _logger);
                 await server.RunAsync(stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

@@ -7,18 +7,21 @@ using System.Threading;
 using System.Threading.Tasks;
 using AdvDec.MailSage.Contracts.Dto;
 using AdvDec.MailSage.Contracts.Ipc;
+using Microsoft.Extensions.Logging;
 
 namespace AdvDec.MailSage.Ipc.JsonRpc;
 
 public class JsonRpcAiClient : IAiEngine, IDisposable
 {
     private readonly Stream _stream;
+    private readonly ILogger<JsonRpcAiClient>? _logger;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private int _requestId;
 
-    public JsonRpcAiClient(Stream stream)
+    public JsonRpcAiClient(Stream stream, ILogger<JsonRpcAiClient>? logger = null)
     {
         _stream = stream ?? throw new ArgumentNullException(nameof(stream));
+        _logger = logger;
     }
 
     public async Task<AnalysisResult> AnalyzeAsync(AnalysisRequest request, CancellationToken cancellationToken)
@@ -49,6 +52,8 @@ public class JsonRpcAiClient : IAiEngine, IDisposable
             Payload = payload != null ? JsonSerializer.SerializeToElement(payload) : null
         };
 
+        _logger?.LogDebug("RPC request → id={Id}, method={Method}", id, method);
+
         await _writeLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -62,13 +67,24 @@ public class JsonRpcAiClient : IAiEngine, IDisposable
         var response = await ReadMessageAsync(ct).ConfigureAwait(false);
 
         if (response == null)
+        {
+            _logger?.LogError("RPC connection closed before response received. id={Id}, method={Method}", id, method);
             throw new InvalidOperationException("Connection closed before response received.");
+        }
 
         if (response.Id != id)
+        {
+            _logger?.LogError("RPC response id mismatch. Expected {ExpectedId}, got {ActualId}", id, response.Id);
             throw new InvalidOperationException($"Response id mismatch. Expected {id}, got {response.Id}.");
+        }
 
         if (!string.IsNullOrEmpty(response.Error))
+        {
+            _logger?.LogWarning("RPC error ← id={Id}, method={Method}, error={Error}", id, method, response.Error);
             throw new InvalidOperationException($"RPC error: {response.Error}");
+        }
+
+        _logger?.LogDebug("RPC response ← id={Id}, method={Method}", id, method);
 
         if (response.Result.HasValue)
             return JsonSerializer.Deserialize<TResponse>(response.Result.Value.GetRawText());
@@ -79,6 +95,8 @@ public class JsonRpcAiClient : IAiEngine, IDisposable
     private async Task WriteMessageAsync(JsonRpcMessage message, CancellationToken ct)
     {
         var json = JsonSerializer.Serialize(message) + "\n";
+        _logger?.LogTrace("RPC raw send: {Json}", json.TrimEnd());
+
         var bytes = Encoding.UTF8.GetBytes(json);
         await _stream.WriteAsync(bytes, 0, bytes.Length, ct).ConfigureAwait(false);
         await _stream.FlushAsync(ct).ConfigureAwait(false);
@@ -90,6 +108,8 @@ public class JsonRpcAiClient : IAiEngine, IDisposable
         var line = await reader.ReadLineAsync().ConfigureAwait(false);
         if (line == null)
             return null;
+
+        _logger?.LogTrace("RPC raw receive: {Line}", line);
         return JsonSerializer.Deserialize<JsonRpcMessage>(line);
     }
 

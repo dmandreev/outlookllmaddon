@@ -182,6 +182,7 @@
   <ItemGroup>
     <ProjectReference Include="..\AdvDec.MailSage.Contracts\AdvDec.MailSage.Contracts.csproj" />
     <ProjectReference Include="..\AdvDec.MailSage.Ipc\AdvDec.MailSage.Ipc.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.0" />
   </ItemGroup>
   <!--
     This section defines the user source files that are part of the project.

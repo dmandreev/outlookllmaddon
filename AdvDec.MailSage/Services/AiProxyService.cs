@@ -44,10 +44,17 @@ public class AiProxyService : IAiEngine, IDisposable
 
         var startInfo = new ProcessStartInfo(_hostExecutablePath, _pipeName)
         {
+#if DEBUG
+            CreateNoWindow = false,
+            UseShellExecute = false,
+            RedirectStandardOutput = false,
+            RedirectStandardError = false
+#else
             CreateNoWindow = true,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true
+#endif
         };
 
         _hostProcess = Process.Start(startInfo);
