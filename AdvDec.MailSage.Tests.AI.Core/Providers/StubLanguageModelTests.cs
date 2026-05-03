@@ -56,7 +56,7 @@ public class StubLanguageModelTests
         }
 
         Assert.True(chunks.Count > 1, "Expected multiple chunks from streaming stub.");
-        var fullText = string.Join(" ", chunks);
+        var fullText = string.Concat(chunks);
         Assert.Contains("stub response", fullText);
         Assert.Contains("LlamaSharp", fullText);
     }

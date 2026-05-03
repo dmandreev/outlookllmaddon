@@ -7,6 +7,7 @@ using AdvDec.MailSage.AI.Core.Abstractions;
 using AdvDec.MailSage.AI.Core.Providers;
 using AdvDec.MailSage.Contracts.Dto;
 using AdvDec.MailSage.Contracts.Ipc;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -29,34 +30,93 @@ public class Program
             options.TimestampFormat = "[HH:mm:ss] ";
         });
 
-        // Configure AI models
+        var aiSettings = builder.Configuration.GetSection("AiSettings").Get<AiSettings>() ?? new AiSettings();
+
         var sharedHttpClient = new HttpClient { BaseAddress = new Uri("https://openrouter.ai/api/") };
 
         var logger = builder.Services.BuildServiceProvider().GetRequiredService<ILogger<Program>>();
 
+        var models = new List<ILanguageModel>();
+        var modelInfos = new List<ModelInfo>();
+
+        // Always register stub as a safe fallback
         var stubModel = new StubLanguageModel("stub-llama");
+        models.Add(stubModel);
+        modelInfos.Add(new ModelInfo
+        {
+            Id = stubModel.ModelId,
+            Name = "Stub Llama (Demo)",
+            Provider = "LlamaSharp",
+            IsLocal = true,
+            IsAvailable = true
+        });
         logger.LogDebug("Registered stub model: {ModelId}", stubModel.ModelId);
 
-        var llamaPath = @"C:\Models\qwen2.5-3b-instruct-q4_0.gguf";
-        var llamaModel = new LlamaSharpProvider("qwen2.5-3b", llamaPath);
-        logger.LogDebug("Registered LlamaSharp model: {ModelId} (path={Path}, exists={Exists})", llamaModel.ModelId, llamaPath, File.Exists(llamaPath));
-
-        var openRouterGpt4o = new OpenRouterProvider("openrouter-gpt4o", "not-set", sharedHttpClient);
-        logger.LogDebug("Registered OpenRouter model: {ModelId}", openRouterGpt4o.ModelId);
-
-        var openRouterClaude = new OpenRouterProvider("openrouter-claude-sonnet", "not-set", sharedHttpClient);
-        logger.LogDebug("Registered OpenRouter model: {ModelId}", openRouterClaude.ModelId);
-
-        var router = new ModelRouter(new ILanguageModel[] { stubModel, llamaModel, openRouterGpt4o, openRouterClaude }, "stub-llama");
-        logger.LogInformation("AI Host configured with {Count} models. Default: {DefaultModelId}", router.GetAvailableModelIds().Count, router.ModelId);
-
-        var modelInfos = new List<ModelInfo>
+        foreach (var entry in aiSettings.Models)
         {
-            new() { Id = "stub-llama", Name = "Stub Llama (Demo)", Provider = "LlamaSharp", IsLocal = true, IsAvailable = true },
-            new() { Id = "qwen2.5-3b", Name = "Qwen 2.5 3B", Provider = "LlamaSharp", IsLocal = true, IsAvailable = File.Exists(@"C:\Models\qwen2.5-3b-instruct-q4_0.gguf") },
-            new() { Id = "openrouter-gpt4o", Name = "OpenAI GPT-4o", Provider = "OpenRouter", IsLocal = false, IsAvailable = false },
-            new() { Id = "openrouter-claude-sonnet", Name = "Anthropic Claude 3.5 Sonnet", Provider = "OpenRouter", IsLocal = false, IsAvailable = false }
-        };
+            if (string.IsNullOrWhiteSpace(entry.Id) || string.IsNullOrWhiteSpace(entry.Type))
+            {
+                logger.LogWarning("Skipping invalid model entry (missing Id or Type)");
+                continue;
+            }
+
+            switch (entry.Type.ToLowerInvariant())
+            {
+                case "llama":
+                {
+                    var path = entry.Path ?? string.Empty;
+                    var provider = new LlamaSharpProvider(entry.Id, path, entry.ContextSize);
+                    models.Add(provider);
+                    modelInfos.Add(new ModelInfo
+                    {
+                        Id = entry.Id,
+                        Name = entry.Id,
+                        Provider = "LlamaSharp",
+                        IsLocal = true,
+                        IsAvailable = File.Exists(path)
+                    });
+                    logger.LogDebug(
+                        "Registered LlamaSharp model: {ModelId} (path={Path}, exists={Exists})",
+                        entry.Id, path, File.Exists(path));
+                    break;
+                }
+
+                case "openrouter":
+                {
+                    var apiKey = entry.ApiKey ?? string.Empty;
+                    var provider = new OpenRouterProvider(entry.Id, apiKey, sharedHttpClient);
+                    models.Add(provider);
+                    modelInfos.Add(new ModelInfo
+                    {
+                        Id = entry.Id,
+                        Name = entry.ModelId ?? entry.Id,
+                        Provider = "OpenRouter",
+                        IsLocal = false,
+                        IsAvailable = !string.IsNullOrEmpty(apiKey) && apiKey != "${OPENROUTER_API_KEY}"
+                    });
+                    logger.LogDebug("Registered OpenRouter model: {ModelId}", entry.Id);
+                    break;
+                }
+
+                default:
+                    logger.LogWarning("Unknown model type '{Type}' for model '{Id}'. Skipping.", entry.Type, entry.Id);
+                    break;
+            }
+        }
+
+        var defaultModelId = aiSettings.DefaultModel;
+        if (!models.Exists(m => m.ModelId.Equals(defaultModelId, StringComparison.OrdinalIgnoreCase)))
+        {
+            logger.LogWarning(
+                "Default model '{DefaultModel}' not found among registered models. Falling back to '{Fallback}'.",
+                defaultModelId, stubModel.ModelId);
+            defaultModelId = stubModel.ModelId;
+        }
+
+        var router = new ModelRouter(models, defaultModelId);
+        logger.LogInformation(
+            "AI Host configured with {Count} models. Default: {DefaultModelId}",
+            router.GetAvailableModelIds().Count, router.ModelId);
 
         builder.Services.AddSingleton(router);
         builder.Services.AddSingleton<IAiEngine>(sp => new AiEngineRpcImpl(
