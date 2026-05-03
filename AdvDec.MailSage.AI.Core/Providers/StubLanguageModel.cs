@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,6 +27,20 @@ public class StubLanguageModel : ILanguageModel
 
     public async Task<string> GenerateAsync(string prompt, int maxTokens, CancellationToken cancellationToken)
     {
+        var sb = new StringBuilder();
+        await foreach (var chunk in GenerateStreamingAsync(prompt, maxTokens, cancellationToken).ConfigureAwait(false))
+        {
+            sb.Append(chunk);
+        }
+
+        return sb.ToString();
+    }
+
+    public async IAsyncEnumerable<string> GenerateStreamingAsync(
+        string prompt,
+        int maxTokens,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
         var words = new[]
         {
             "This", "is", "a", "stub", "response", "from", "the", "**default**", "LlamaSharp", "model.",
@@ -32,7 +48,6 @@ public class StubLanguageModel : ILanguageModel
             "**token**", "streaming.", "Your", "email", "was", "received", "and", "processed", "*successfully.*"
         };
 
-        var sb = new StringBuilder();
         int index = 0;
         int burstIndex = 0;
         var random = new Random();
@@ -51,14 +66,19 @@ public class StubLanguageModel : ILanguageModel
             if (chunkSize > remaining)
                 chunkSize = remaining;
 
+            var sb = new StringBuilder();
+            if (index > 0)
+                sb.Append(' ');
             for (int i = 0; i < chunkSize; i++)
             {
-                if (sb.Length > 0)
+                if (i > 0)
                     sb.Append(' ');
                 sb.Append(words[index + i]);
             }
             index += chunkSize;
             burstIndex++;
+
+            yield return sb.ToString();
 
             // Simulate inference pause between bursts (150-400 ms)
             if (index < words.Length)
@@ -67,7 +87,5 @@ public class StubLanguageModel : ILanguageModel
                 await Task.Delay(pauseMs, cancellationToken).ConfigureAwait(false);
             }
         }
-
-        return sb.ToString();
     }
 }

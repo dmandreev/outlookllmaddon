@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AdvDec.MailSage.Contracts.Dto;
@@ -77,22 +79,52 @@ public class AddInController : IDisposable
         AddInLogger.Info($"AddInController.AnalyzeSelectedEmailAsync: subject='{mailItem.Subject}', model='{_selectedModelId ?? "default"}'");
         try
         {
-            var dto = ExtractEmailDto(mailItem);
-            var request = new AnalysisRequest
+            var sb = new StringBuilder();
+            await foreach (var chunk in AnalyzeSelectedEmailStreamingAsync(mailItem, CancellationToken.None).ConfigureAwait(false))
             {
-                Email = dto,
-                Type = AnalysisType.Summary,
-                PreferredModel = _selectedModelId
+                if (chunk.IsComplete)
+                {
+                    if (!string.IsNullOrEmpty(chunk.ErrorMessage))
+                    {
+                        return new AnalysisResult { Success = false, ErrorMessage = chunk.ErrorMessage };
+                    }
+                    break;
+                }
+
+                sb.Append(chunk.Text);
+            }
+
+            var result = new AnalysisResult
+            {
+                Success = true,
+                OutputText = sb.ToString()
             };
 
-            var result = await _aiEngine.AnalyzeAsync(request, CancellationToken.None).ConfigureAwait(false);
-            AddInLogger.Info($"AddInController.AnalyzeSelectedEmailAsync: analysis completed. Success={result.Success}, Duration={result.Duration.TotalMilliseconds}ms");
+            AddInLogger.Info($"AddInController.AnalyzeSelectedEmailAsync: analysis completed. OutputLength={result.OutputText.Length}");
             return result;
         }
         catch (System.Exception ex)
         {
             AddInLogger.Error("AddInController.AnalyzeSelectedEmailAsync: analysis failed.", ex);
             throw;
+        }
+    }
+
+    public async IAsyncEnumerable<AnalysisChunk> AnalyzeSelectedEmailStreamingAsync(
+        MailItem mailItem,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var dto = ExtractEmailDto(mailItem);
+        var request = new AnalysisRequest
+        {
+            Email = dto,
+            Type = AnalysisType.Summary,
+            PreferredModel = _selectedModelId
+        };
+
+        await foreach (var chunk in _aiEngine.AnalyzeStreamingAsync(request, cancellationToken).ConfigureAwait(false))
+        {
+            yield return chunk;
         }
     }
 
@@ -125,8 +157,23 @@ public class AddInController : IDisposable
                 PreferredModel = _selectedModelId
             };
 
-            var result = await _aiEngine.AnalyzeAsync(request, cts.Token).ConfigureAwait(false);
-            AddInLogger.Info($"AddInController.ReplyWithAiAsync: analysis completed. Success={result.Success}");
+            var sb = new StringBuilder();
+            await foreach (var chunk in _aiEngine.AnalyzeStreamingAsync(request, cts.Token).ConfigureAwait(false))
+            {
+                if (chunk.IsComplete)
+                {
+                    if (!string.IsNullOrEmpty(chunk.ErrorMessage))
+                    {
+                        AddInLogger.Warn($"AddInController.ReplyWithAiAsync: AI failed - {chunk.ErrorMessage}");
+                        throw new InvalidOperationException($"AI reply generation failed: {chunk.ErrorMessage}");
+                    }
+                    break;
+                }
+
+                sb.Append(chunk.Text);
+            }
+
+            AddInLogger.Info("AddInController.ReplyWithAiAsync: streaming analysis completed.");
 
             if (cts.IsCancellationRequested)
             {
@@ -134,15 +181,11 @@ public class AddInController : IDisposable
                 return;
             }
 
-            if (result.Success && !string.IsNullOrEmpty(result.OutputText))
+            var outputText = sb.ToString();
+            if (!string.IsNullOrEmpty(outputText))
             {
                 var typer = ReplyTyperFactory.Create();
-                await typer.TypeReplyAsync(reply, result.OutputText, cts.Token).ConfigureAwait(true);
-            }
-            else if (!result.Success)
-            {
-                AddInLogger.Warn($"AddInController.ReplyWithAiAsync: AI failed - {result.ErrorMessage}");
-                throw new InvalidOperationException($"AI reply generation failed: {result.ErrorMessage}");
+                await typer.TypeReplyAsync(reply, outputText, cts.Token).ConfigureAwait(true);
             }
         }
         catch (OperationCanceledException)

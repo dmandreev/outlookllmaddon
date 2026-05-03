@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using AdvDec.MailSage.Contracts.Dto;
@@ -111,6 +113,22 @@ public class AiProxyService : IAiEngine, IDisposable
         {
             AddInLogger.Error("AiProxyService.AnalyzeAsync: request failed.", ex);
             throw;
+        }
+    }
+
+    public async IAsyncEnumerable<AnalysisChunk> AnalyzeStreamingAsync(
+        AnalysisRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        AddInLogger.Info("AiProxyService.AnalyzeStreamingAsync: ensuring connection...");
+        await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
+        AddInLogger.Info($"AiProxyService.AnalyzeStreamingAsync: sending request (Type={request.Type}, Subject='{request.Email?.Subject}').");
+
+        var stream = _client!.AnalyzeStreamingAsync(request, cancellationToken);
+
+        await foreach (var chunk in stream.ConfigureAwait(false))
+        {
+            yield return chunk;
         }
     }
 

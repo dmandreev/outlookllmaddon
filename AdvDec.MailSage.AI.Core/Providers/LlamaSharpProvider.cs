@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AdvDec.MailSage.AI.Core.Abstractions;
@@ -25,5 +26,11 @@ public class LlamaSharpProvider : ILanguageModel
     {
         // TODO: Implement LLamaSharp inference
         throw new NotImplementedException("LLamaSharp integration is not yet implemented.");
+    }
+
+    public IAsyncEnumerable<string> GenerateStreamingAsync(string prompt, int maxTokens, CancellationToken cancellationToken)
+    {
+        // TODO: Implement LLamaSharp streaming inference
+        throw new NotImplementedException("LLamaSharp streaming integration is not yet implemented.");
     }
 }

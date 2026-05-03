@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AdvDec.MailSage.AI.Core.Abstractions;
@@ -115,5 +116,74 @@ public class ModelRouterTests
         var all = router.GetAllModels();
 
         Assert.Equal(2, all.Count);
+    }
+
+    [Fact]
+    public async Task GenerateStreamingAsync_RoutesToSpecificModel()
+    {
+        var mockA = new Mock<ILanguageModel>();
+        mockA.SetupGet(m => m.ModelId).Returns("a");
+        mockA.SetupGet(m => m.Capabilities).Returns(new ModelCapabilities());
+        mockA.Setup(m => m.GenerateStreamingAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+             .Returns(ToAsyncEnumerable("from-a"));
+
+        var mockB = new Mock<ILanguageModel>();
+        mockB.SetupGet(m => m.ModelId).Returns("b");
+        mockB.SetupGet(m => m.Capabilities).Returns(new ModelCapabilities());
+        mockB.Setup(m => m.GenerateStreamingAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+             .Returns(ToAsyncEnumerable("from-b"));
+
+        var router = new ModelRouter(new[] { mockA.Object, mockB.Object }, "a");
+
+        var chunks = new List<string>();
+        await foreach (var chunk in router.GenerateStreamingAsync("prompt", 100, "b", CancellationToken.None))
+        {
+            chunks.Add(chunk);
+        }
+
+        Assert.Single(chunks);
+        Assert.Equal("from-b", chunks[0]);
+        mockA.Verify(m => m.GenerateStreamingAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GenerateStreamingAsync_NoModelId_UsesDefault()
+    {
+        var mock = new Mock<ILanguageModel>();
+        mock.SetupGet(m => m.ModelId).Returns("default");
+        mock.SetupGet(m => m.Capabilities).Returns(new ModelCapabilities());
+        mock.Setup(m => m.GenerateStreamingAsync("prompt", 100, CancellationToken.None))
+            .Returns(ToAsyncEnumerable("default-result"));
+
+        var router = new ModelRouter(new[] { mock.Object }, "default");
+
+        var chunks = new List<string>();
+        await foreach (var chunk in router.GenerateStreamingAsync("prompt", 100, CancellationToken.None))
+        {
+            chunks.Add(chunk);
+        }
+
+        Assert.Single(chunks);
+        Assert.Equal("default-result", chunks[0]);
+    }
+
+    [Fact]
+    public async Task GenerateStreamingAsync_WithUnknownModel_Throws()
+    {
+        var router = new ModelRouter(new[] { CreateMockModel("known") }, "known");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await foreach (var _ in router.GenerateStreamingAsync("prompt", 100, "unknown", CancellationToken.None))
+            {
+            }
+        });
+    }
+
+    private static async IAsyncEnumerable<T> ToAsyncEnumerable<T>(params T[] items)
+    {
+        await Task.Yield();
+        foreach (var item in items)
+            yield return item;
     }
 }

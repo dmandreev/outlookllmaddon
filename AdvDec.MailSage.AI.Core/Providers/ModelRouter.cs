@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using AdvDec.MailSage.AI.Core.Abstractions;
@@ -33,6 +34,23 @@ public class ModelRouter : ILanguageModel
             throw new InvalidOperationException($"Model '{modelId}' is not registered.");
 
         return provider.GenerateAsync(prompt, maxTokens, cancellationToken);
+    }
+
+    public IAsyncEnumerable<string> GenerateStreamingAsync(string prompt, int maxTokens, CancellationToken cancellationToken)
+    {
+        return GenerateStreamingAsync(prompt, maxTokens, _defaultModelId, cancellationToken);
+    }
+
+    public IAsyncEnumerable<string> GenerateStreamingAsync(
+        string prompt,
+        int maxTokens,
+        string modelId,
+        CancellationToken cancellationToken)
+    {
+        if (!_providers.TryGetValue(modelId, out var provider))
+            throw new InvalidOperationException($"Model '{modelId}' is not registered.");
+
+        return provider.GenerateStreamingAsync(prompt, maxTokens, cancellationToken);
     }
 
     public IReadOnlyList<string> GetAvailableModelIds() => _providers.Keys.ToList();

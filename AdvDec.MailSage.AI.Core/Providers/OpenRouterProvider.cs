@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,5 +31,11 @@ public class OpenRouterProvider : ILanguageModel
     {
         // TODO: Implement OpenRouter chat completions call
         return Task.FromException<string>(new NotImplementedException("OpenRouter integration is not yet implemented."));
+    }
+
+    public IAsyncEnumerable<string> GenerateStreamingAsync(string prompt, int maxTokens, CancellationToken cancellationToken)
+    {
+        // TODO: Implement OpenRouter streaming chat completions
+        throw new NotImplementedException("OpenRouter streaming integration is not yet implemented.");
     }
 }
